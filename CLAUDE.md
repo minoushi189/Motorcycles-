@@ -50,3 +50,11 @@ depth is only readable with the lens. Optimise by sampling candidate paths and s
 ## Cox
 - cox/cox.js + cox/lines.json: pre-written lines by event, British speechSynthesis voice, subtitles, no repeats.
 - Persona: overexcited Cambridge cox, despises Oxford's hoverboat. Roast the rowing, never the person.
+
+## Commentator (separate from the cox)
+- commentator/commentator.js + commentator/script.json: dry BBC-style race commentator, 50 hardcoded lines.
+- script.json `oxford` is THE fixed Oxford sequence (same every race: 10 s running / 10 s down ×3, each breakdown has a
+  reason). race/ must drive the hoverboat from it (oxfordSegment(comm.oxford, t)) so commentary always matches.
+- Timeline lines fire from comm.update(raceT, playerAhead) each frame; race events via comm.say(event) (pre_race,
+  player_fast/slow, hit_swan/barge/pier/repeat, near_miss, overtake_us/them, swap_eyes, win/lose with {score}).
+  Lines about Oxford breaking down or restarting always go first; a race event can wait up to 3.5 s, and filler lines give way to events.

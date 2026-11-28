@@ -1,0 +1,94 @@
+{
+  "_note": "Race commentator (dry BBC style, NOT the cox). 'oxford' is the fixed breakdown sequence, identical every race; race/ should read it from here so the hoverboat and the commentary always agree. 'timeline' lines fire at race time t (seconds); 'when' = only if the player is 'ahead' / 'behind' Oxford at that moment. 'reactive' pools fire on race events via commentator.say(event); no line repeats within a race.",
+
+  "oxford": [
+    { "from": 0,  "to": 10, "status": "running" },
+    { "from": 10, "to": 20, "status": "down", "reason": "FIRMWARE UPDATE" },
+    { "from": 20, "to": 30, "status": "running" },
+    { "from": 30, "to": 40, "status": "down", "reason": "WI-FI LOST" },
+    { "from": 40, "to": 50, "status": "running" },
+    { "from": 50, "to": 60, "status": "down", "reason": "LOW BATTERY" }
+  ],
+
+  "timeline": [
+    { "t": 0.5,  "text": "And they're away! Oxford's hoverboat sets off at a perfectly constant speed." },
+    { "t": 5,    "text": "Note the hoverboat holds one depth exactly. Machines don't get tired." },
+    { "t": 10,   "oxford": "down", "text": "Oh dear. The hoverboat has stopped. It's installing an update." },
+    { "t": 14.5, "text": "No sideways motion means no depth. It's lying flat on the screen." },
+    { "t": 20,   "oxford": "running", "text": "And it's back! Moving again, and floating out of the screen." },
+    { "t": 25,   "when": "ahead",  "text": "Cambridge in front, and the rowing is, shall we say, enthusiastic." },
+    { "t": 25,   "when": "behind", "text": "Oxford in front. Cambridge need more speed, and so more depth." },
+    { "t": 30,   "oxford": "down", "text": "Stopped again! Oxford say they've lost the Wi-Fi. On a river." },
+    { "t": 34.5, "when": "ahead",  "text": "Cambridge pulling clear while Oxford turn it off and on again." },
+    { "t": 34.5, "when": "behind", "text": "This is Cambridge's chance. Oxford are going nowhere." },
+    { "t": 40,   "oxford": "running", "text": "Rebooted and away. Oxford's engineers look thoroughly unconvinced." },
+    { "t": 44.5, "text": "Into the final third. Remember: the faster you row, the closer you come." },
+    { "t": 50,   "oxford": "down", "text": "A third breakdown! Low battery. Honestly, you couldn't script this." },
+    { "t": 53.5, "text": "Oxford flat, still and sinking. Cambridge, keep moving!" },
+    { "t": 57.5, "text": "Final strokes! Everything you've got, Cambridge!" }
+  ],
+
+  "reactive": {
+    "pre_race": [
+      "Good afternoon from the Thames, where Cambridge take on Oxford's experimental hoverboat.",
+      "A reminder for viewers: one grey lens, one eye. The river is in 3D. The screen is not.",
+      "Conditions today: dark water, bright boats, and one slightly late eye. Perfect."
+    ],
+    "player_fast": [
+      "Cambridge really motoring now. They're practically in the front row.",
+      "That's their fastest yet, coming right out of the screen at us.",
+      "Lovely acceleration. Watch the boat lift towards you."
+    ],
+    "player_slow": [
+      "Cambridge easing off, and drifting back behind the glass.",
+      "The stroke rate has dropped, and so, visually, has Cambridge.",
+      "Cambridge appear to be having a little rest. Back into the screen they go."
+    ],
+    "hit_swan": [
+      "Contact with a swan! The swan, I'm told, is fine. And furious.",
+      "A swan, and a collision. Same depth, and that's what matters.",
+      "Cambridge have gone straight through that swan's personal space."
+    ],
+    "hit_barge": [
+      "Into the barge! Wrong depth, wrong place.",
+      "A barge. Large, slow, and sadly exactly where Cambridge were."
+    ],
+    "hit_pier": [
+      "Clipped a bridge pier! Back at pier depth, and they've paid for it.",
+      "Bridge pier contact. Those piers have stood since 1887. They're not moving."
+    ],
+    "hit_repeat": [
+      "Another collision. Each one costs ten percent, and Cambridge are running low on percent.",
+      "That's another hit. The scoring is not going to enjoy this."
+    ],
+    "near_miss": [
+      "Ooh, close! Different depth, so no contact. That's the trick.",
+      "On a flat screen that's a crash. In depth, it's a clean miss.",
+      "Through the gap! A centimetre of depth is all you need."
+    ],
+    "overtake_us": [
+      "Cambridge go past the hoverboat!",
+      "Cambridge take the lead. Oxford's engineers are checking their spreadsheets.",
+      "Cambridge are ahead, and the hoverboat doesn't seem to have noticed."
+    ],
+    "overtake_them": [
+      "Oxford slip back in front. Perfectly, irritatingly smooth.",
+      "The hoverboat retakes the lead. Not a drop of sweat. It has no sweat glands.",
+      "Oxford lead again. Cambridge need more speed, which means more depth."
+    ],
+    "swap_eyes": [
+      "Now, swap the lens to the other eye. Watch the whole river turn inside out.",
+      "Other eye, please. Front becomes back. Same pixels, different river."
+    ],
+    "win": [
+      "Cambridge win! Beaten a hoverboat with nothing but arms and a delayed eye.",
+      "Victory for Cambridge, {score} points! Oxford are, I'm told, filing a bug report.",
+      "Cambridge take it! Human beings one, hoverboats nil."
+    ],
+    "lose": [
+      "Oxford win it. Cambridge rowed well, just slightly too far into the screen.",
+      "The hoverboat takes it. Expect it to crash during the trophy presentation.",
+      "Oxford win. It wasn't pretty, but it was perfectly constant."
+    ]
+  }
+}
