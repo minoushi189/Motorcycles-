@@ -26,6 +26,7 @@ import { fullscreenCanvas } from '../shared/canvas.js';
 import { startLoop } from '../shared/loop.js';
 import { publish, subscribe } from '../shared/channel.js';
 import { createStrokes } from './strokes.js';
+import { remoteStatus } from '../shared/remote.js';
 import { createCox } from '../cox/cox.js';
 import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_OXFORD, Z_BANK, BUOY_LINES, Z_NEAR_LIMIT, FAR_GAP } from './camera.js';
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters } from './scenery.js';
@@ -408,7 +409,8 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
   st.introA = st.started ? Math.max(0, st.introA - dt * 1.5) : Math.min(1, st.introA + dt * 2);
   if (st.introA > 0.01) {
     ctx.globalAlpha = st.introA;
-    panel(ctx, w / 2 - 300, h * 0.12, 600, drift ? 164 : 142);
+    const phone = remoteStatus.phone, extra = (drift ? 24 : 0) + (phone ? 24 : 0);
+    panel(ctx, w / 2 - 300, h * 0.12, 600, 142 + extra);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, h * 0.12 + 46);
     ctx.fillStyle = '#c9ccc4'; ctx.font = '16px system-ui, sans-serif';
@@ -419,6 +421,10 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
     if (drift) {
       ctx.fillStyle = '#f2c98d';
       ctx.fillText(`Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, w / 2, h * 0.12 + 148);
+    }
+    if (phone) {
+      ctx.fillStyle = remoteStatus.seen ? '#9fe0b4' : '#f2a08d';
+      ctx.fillText(remoteStatus.seen ? 'Phone camera connected: row to start' : 'Phone camera connected, but it can\'t see the rower', w / 2, h * 0.12 + 124 + extra);
     }
     ctx.textAlign = 'left';
     ctx.globalAlpha = 1;

@@ -16,6 +16,31 @@ then open http://localhost:8000 (the race is http://localhost:8000/race-real/). 
   file or empty) and the photos to `leaderboard/photos/`. The `leaderboard/` folder is git-ignored: players' names
   and photos stay on the demo laptop. Delete it to clear the board.
 
+**Phone camera (row with your arms instead of Space):** a phone films the rower, works out each stroke itself
+(MediaPipe Pose, in the phone's browser) and sends it to the race over Wi-Fi. Nothing to install on either device.
+1. Laptop and phone on the **same Wi-Fi**. Venue Wi-Fi like eduroam usually blocks phone-to-laptop traffic: turn on
+   the phone's **hotspot** and join it from the laptop (no internet needed).
+2. Start the server with **Windows Python** (a server inside WSL can't be reached from the phone): double-click
+   `race-real\start-phone-camera.cmd`, or from WSL:
+   `"/mnt/c/Program Files/Python313/python.exe" "$(wslpath -w race-real/server.py)" --lan`.
+   On a Mac or plain Linux: `python3 race-real/server.py --lan`.
+3. Once per laptop: allow the phone through Windows Firewall. In **PowerShell as Administrator**:
+   ```powershell
+   Get-NetFirewallRule -Direction Inbound -Action Block | Where-Object { ($_ | Get-NetFirewallApplicationFilter).Program -eq 'C:\Program Files\Python313\python.exe' } | Remove-NetFirewallRule
+   New-NetFirewallRule -DisplayName 'Pulfrich phone camera' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8443 -Program 'C:\Program Files\Python313\python.exe' -Profile Any
+   ```
+   (The first line removes old "block Python" rules from a dismissed firewall prompt; the second lets only port 8443 in.)
+4. On the laptop open http://localhost:8000/tracker/pair.html and scan the QR code with the phone. The phone warns
+   that the connection isn't private (it's the laptop's own certificate): Chrome **Advanced → Proceed**, Safari
+   **Show Details → visit this website**. Tap **Start camera**, allow it.
+5. Stand the phone side-on to the rower, 2-3 m away, head to hips in view, plugged in. The pair page shows
+   "Phone: connected", the fps and whether it sees the rower; the race's start card says "Phone camera connected".
+   Space still works alongside.
+- No phone? Open http://localhost:8000/tracker/ in a second Chrome window on the laptop: it uses the laptop's
+  webcam and sends strokes to the race in the same browser (no `--lan` needed; costs laptop CPU, watch `?debug`).
+- Phone-side server: port 8443, serves only `tracker/`, `vendor/`, `shared/`; strokes need the key in the QR link
+  (new each start). Details: `architecture.md`.
+
 **Without the leaderboard:** `python3 -m http.server 8000` also works; everything plays, but Save on the
 leaderboard says to start `race-real/server.py` instead.
 
@@ -36,7 +61,8 @@ leaderboard there: GitHub Pages only serves static files.)
   finish screen gives points (0-100) for how straight you held your starting line and maps the path you rowed.
   E switches the lens eye, H shows a small HUD, `?debug` fps.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
-- `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `shared/` maths and helpers used by everything.
+- `tracker/` rowing camera (MediaPipe Pose → strokes, `rowing.js`), `tracker/pair.html` phone pairing QR.
+- `calibrate/` stub. `cox/` voice + lines. `shared/` maths and helpers used by everything.
 
 ## Glasses
 Cardboard paddle with smoke-grey plastic (report cover) over ONE eyehole, 1-3 layers. Grey only; red/blue or cinema 3D glasses do not work.

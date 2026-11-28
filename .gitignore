@@ -9,3 +9,5 @@ pulfrich_towpath_v2/*.mp4
 pulfrich_canal/*.mp4
 # race-real leaderboard: names, scores and photos of players stay on the demo laptop (race-real/server.py)
 leaderboard/
+# HTTPS certificate for the phone camera (race-real/server.py --lan makes it)
+.certs/

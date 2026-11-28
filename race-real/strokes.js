@@ -1,10 +1,12 @@
 // Single rowing strokes for race-real/: Space = one stroke, and the arm tracker's {type:'stroke'} messages
-// (tracker/ → BroadcastChannel 'pulfrich') do the same, so the game works unchanged once the webcam is set up.
+// do the same: from tracker/ in this browser (BroadcastChannel 'pulfrich') or from the phone camera
+// (tracker/ on the phone → race-real/server.py → shared/remote.js).
 // shared/input.js only gives a smoothed speed; here every stroke matters (it moves the near-side oars), so the
 // events are taken directly from the same two sources.
 //
 // Also measures YOUR stroke rate (strokes/s), which steers the boat against the far side's steady rhythm.
 import { subscribe } from '../shared/channel.js';
+import { subscribeRemote } from '../shared/remote.js';
 
 const RATE_MIN = 0.2, RATE_MAX = 1.2;
 
@@ -25,7 +27,9 @@ export function createStrokes(onStroke, initialRate) {
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); stroke(0.7); }
   });
-  subscribe((m) => { if (m.type === 'stroke') stroke(m.power ?? 0.7); });
+  const onMessage = (m) => { if (m.type === 'stroke') stroke(m.power ?? 0.7); };
+  subscribe(onMessage);
+  subscribeRemote(onMessage);
 
   return {
     // Rate as seen right now: if the next stroke is overdue, the rate is already falling.

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connect the phone camera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+[hidden]{display:none!important}
+body{margin:0;background:#0b1418;color:#e8ece6;font-family:system-ui,sans-serif;display:flex;justify-content:center}
+main{max-width:720px;padding:32px 16px}
+h1{margin:0 0 6px;font-size:28px}
+p,li{color:#c9ccc4;line-height:1.5}
+#qr{background:#fff;padding:12px;border-radius:12px;width:280px;height:280px;image-rendering:pixelated}
+.row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap;margin:18px 0}
+code{background:#1e2a33;padding:3px 7px;border-radius:6px;word-break:break-all;color:#cfe}
+.warn{background:#3a2a1e;border-left:4px solid #f2a08d;padding:10px 14px;border-radius:6px;color:#f2d8cc}
+#phone{font-size:20px;font-weight:700;margin:6px 0}
+#phone.ok{color:#9fe0b4} #phone.no{color:#f2a08d}
+#strokeDot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#f28dbd;opacity:0;transition:opacity .4s;margin-left:8px;vertical-align:middle}
+a{color:#9fd0e0}
+</style>
+</head>
+<body>
+<main>
+<h1>Connect the phone camera</h1>
+<p id="intro">Loading…</p>
+<p class="warn" id="hint" hidden></p>
+<div class="row" id="pair" hidden>
+  <canvas id="qr" width="280" height="280" aria-label="QR code of the phone link"></canvas>
+  <div>
+    <ol>
+      <li>Phone on the <b>same Wi-Fi or hotspot</b> as this laptop.</li>
+      <li>Scan the code with the phone camera and open the link.</li>
+      <li>"Not private / not secure" warning: tap <b>Advanced → Proceed</b> (Chrome) or
+          <b>Show Details → visit this website</b> (Safari). It's this laptop's own certificate.</li>
+      <li>Tap <b>Start camera</b> and allow the camera.</li>
+    </ol>
+    <p>Or type: <code id="url"></code></p>
+  </div>
+</div>
+<p id="phone" class="no"><span id="phoneText">Phone: not connected</span><span id="strokeDot"></span></p>
+<p id="detail"></p>
+<p><a href="../race-real/">Open the race →</a> (strokes from the phone go to it; Space still works)</p>
+</main>
+<script type="module">
+import { qrcode } from '../vendor/qrcode-generator-2.0.4/qrcode.mjs';
+import { subscribeRemote, remoteStatus } from '../shared/remote.js';
+
+const $ = (id) => document.getElementById(id);
+
+function drawQR(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text); qr.make();
+  const n = qr.getModuleCount(), c = $('qr'), g = c.getContext('2d');
+  const cell = Math.floor(c.width / (n + 2)), off = Math.floor((c.width - cell * n) / 2);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(off + k * cell, off + r * cell, cell, cell);
+}
+
+// Checked every 5 s: if the laptop moves to another network (e.g. a hotspot), the link and QR code follow.
+let shownUrl = null;
+async function refreshPair() {
+  try {
+    const info = await (await fetch('../api/pair')).json();
+    if (!info.lan) {
+      $('intro').innerHTML = 'The server is running without <code>--lan</code>, so the phone can\'t reach it. Stop it (Ctrl+C) and start it with <code>--lan</code> (see README: Phone camera).';
+    } else if (!info.url) {
+      $('intro').textContent = 'Waiting for a network…';
+      $('pair').hidden = true;
+    } else {
+      $('intro').textContent = 'Scan this with the phone that films the rower.';
+      $('pair').hidden = false;
+      if (info.url !== shownUrl) { shownUrl = info.url; $('url').textContent = info.url; drawQR(info.url); }
+    }
+    $('hint').hidden = !info.hint;
+    $('hint').textContent = info.hint || '';
+  } catch {
+    $('intro').innerHTML = 'Start the demo server first: <code>python race-real/server.py --lan</code> (this page retries by itself).';
+    $('pair').hidden = true; shownUrl = null;
+  }
+}
+refreshPair();
+setInterval(refreshPair, 5000);
+
+subscribeRemote((m) => {
+  if (m.type === 'stroke') {
+    const d = $('strokeDot');
+    d.style.transition = 'none'; d.style.opacity = '1';
+    requestAnimationFrame(() => { d.style.transition = ''; d.style.opacity = '0'; });
+  }
+});
+setInterval(() => {
+  const ok = remoteStatus.phone;
+  $('phone').className = ok ? 'ok' : 'no';
+  $('phoneText').textContent = ok ? 'Phone: connected' : 'Phone: not connected';
+  $('detail').textContent = ok
+    ? `${remoteStatus.fps} fps · ${remoteStatus.seen ? 'rower in view' : 'NO ROWER IN VIEW: move the phone'} · ${remoteStatus.strokes} strokes`
+    : (remoteStatus.connected ? 'Waiting for the phone…' : 'Not connected to server.py.');
+}, 500);
+</script>
+</body>
+</html>
