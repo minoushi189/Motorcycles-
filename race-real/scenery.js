@@ -15,6 +15,11 @@ const PANO_SCALE_AT_1080 = 1.1;                    // zoomed in: photo px -> scr
 const RIPPLE_TILE_M = 5;                           // ripple texture repeat (m)
 const BUOY_SPACING_M = 4.5, BUOY_R_M = 0.2;
 const REFL_RES = 0.5;
+// The water (reflection strips, tint, ripples) is ~150 full-width strips drawn twice a frame: drawn straight onto the
+// DPR-sized screen canvas it costs more than the rest of the frame put together. It is drawn into this smaller
+// canvas instead (CSS px x WATER_RES, whatever the DPR) and scaled up with one drawImage. The reflection source is
+// already half resolution, so it looks the same.
+const WATER_RES = 0.5;
 const N_LEAF = 260, N_PAD = 9;
 const LEAF_M = 0.13, PAD_M = 0.32;
 const LEAF_COLS = ['#cc6b29', '#b34d1f', '#e09e38', '#8c421f', '#9e7a33'];
@@ -22,7 +27,7 @@ const LEAF_COLS = ['#cc6b29', '#b34d1f', '#e09e38', '#8c421f', '#9e7a33'];
 const S = {
   images: null, res: 1, yBank: 0, waterH: 0,
   faces: null, faceW: 0, panoW: 0, refls: null,
-  tint: null,
+  tint: null, water: null, waterCtx: null,
   ripple: null, ripplePattern: null, rippleMatrix: null, rippleTilePx: 512,
   strips: null, stripCount: 0,
   buoys: null,
@@ -100,6 +105,16 @@ export function buildScenery(dpr) {
   const edge = t.createLinearGradient(0, 0, 0, 8);
   edge.addColorStop(0, 'rgba(40,34,22,0.75)'); edge.addColorStop(1, 'rgba(40,34,22,0)');
   t.fillStyle = edge; t.fillRect(0, 0, w, 8);
+
+  // ---- low-resolution water layer; its transform maps screen coordinates (CSS px) into it ----
+  S.water = document.createElement('canvas');
+  S.water.width = Math.max(1, Math.round(w * WATER_RES));
+  S.water.height = Math.max(1, Math.round(waterH * WATER_RES));
+  S.waterCtx = S.water.getContext('2d');
+  const kx = S.water.width / w, ky = S.water.height / waterH;
+  S.waterCtx.setTransform(kx, 0, 0, ky, 0, -S.yBank * ky);
+  S.waterCtx.imageSmoothingQuality = 'low';
+  S.ripplePattern = null;                              // made for the new layer's context on the next draw
 
   // ---- ripple tile from the normal map: light facets towards the sky, dark ones away ----
   if (!S.ripple) {
@@ -240,6 +255,10 @@ export function drawBackground(ctx, t) {
   // sky and far bank
   drawSlice(ctx, S.faces, S.res, S.panoX, 0, yb, 0, yb);
 
+  // the water goes into the low-resolution layer (same coordinates), then onto the screen in one drawImage
+  const screen = ctx;
+  ctx = S.waterCtx;
+
   // reflection: the panorama mirrored about the far waterline, in strips that wobble with the ripples
   for (let i = 0; i < S.stripCount; i++) {
     const y = S.strips[2 * i], sh = S.strips[2 * i + 1];
@@ -273,6 +292,7 @@ export function drawBackground(ctx, t) {
     ctx.fillRect(0, y, w, sh + 0.5);
   }
   ctx.globalAlpha = 1;
+  screen.drawImage(S.water, 0, yb, w, h - yb);
 }
 
 // Floating leaves and lily pads between two distances (draw far ones before the boat, near ones after).
