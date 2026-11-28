@@ -12,7 +12,9 @@ A 3D boat race that costs £1, needs one grey lens, and only works because your 
   the photo bank, rippled water, leaves and buoys stream past at a constant speed. You row the near side (Space,
   or the arm tracker's `stroke` messages: one stroke each); the far side rows itself at 30 a minute. Match its
   rhythm to row straight: slower and the boat turns in towards you, faster and it turns away; the blades bump the
-  bank or the buoys at the limits and the boat slows down. E switches the lens eye, H shows a small HUD, `?debug` fps.
+  bank or the buoys at the limits and the boat slows down. Race Oxford (dark blue, further out, slightly slower than a
+  clean Cambridge) from the start line to the finish 250 m away; the map at the top right shows both boats.
+  E switches the lens eye, H shows a small HUD, `?debug` fps.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
 - `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `pi/` fan notes. `shared/` maths and helpers used by everything.
 

@@ -1,0 +1,90 @@
+// Start and finish lines across the river, and the small course map (top right).
+//
+// A line is a rope with red and white floats lying on the water across the river, at world X metres from the
+// camera (the camera travels with Cambridge's centre), from just below the frame to the far bank, with a flag
+// post on the bank: green at the start, chequered at the finish. On a flat water plane seen by a level camera the
+// rope is a straight line through the vanishing point, so it is drawn as one tapered quad plus a few floats.
+// It is drawn in the world frame (main.js mirrors it with the rest of the world). Nothing here allocates per frame.
+import { cam, Z_BANK, Z_NEAR_LIMIT, yAt } from './camera.js';
+
+const ROPE_M = 0.05, FLOAT_M = 0.13, FLOAT_STEP_M = 1.4, POST_M = 3.2, FLAG_W_M = 1.3, FLAG_H_M = 0.85;
+const TAU = Math.PI * 2;
+
+export function drawCourseLine(ctx, X, finish, t) {
+  const { F, HOR } = cam;
+  const cx = cam.w / 2;
+  const zNear = Math.max(3, (F * cam.CAM_H) / (cam.h - HOR) * 0.95);    // just below the frame
+  const xN = cx + (F * X) / zNear, xF = cx + (F * X) / Z_BANK;
+  const margin = (F * 2) / Z_BANK;
+  if ((xN < -margin && xF < -margin) || (xN > cam.w + margin && xF > cam.w + margin)) return;
+  const yN = yAt(zNear), yF = yAt(Z_BANK);
+  const wN = (ROPE_M * F) / zNear, wF = (ROPE_M * F) / Z_BANK;
+  // rope
+  ctx.fillStyle = finish ? 'rgba(245,245,240,0.9)' : 'rgba(230,240,230,0.85)';
+  ctx.beginPath();
+  ctx.moveTo(xN - wN, yN); ctx.lineTo(xF - wF, yF); ctx.lineTo(xF + wF, yF); ctx.lineTo(xN + wN, yN);
+  ctx.closePath(); ctx.fill();
+  // floats, far to near, alternating red / white (finish) or green / white (start)
+  let k = 0;
+  for (let Z = Z_BANK - 0.6; Z > zNear; Z -= FLOAT_STEP_M * (Z / 12), k++) {
+    const s = F / Z, x = cx + (F * X) / Z, y = yAt(Z) + Math.sin(t * 2.3 + Z * 1.7) * 0.015 * s;
+    const r = FLOAT_M * s;
+    ctx.fillStyle = k & 1 ? '#f4f4ee' : finish ? '#e0402f' : '#3fae5a';
+    ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.75, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.3, r * 0.3, r * 0.2, 0, 0, TAU); ctx.fill();
+  }
+  // flag post on the far bank
+  const s = F / (Z_BANK + 0.4), px = cx + (F * X) / (Z_BANK + 0.4), py = yAt(Z_BANK + 0.4);
+  const top = py - POST_M * s, fw = FLAG_W_M * s, fh = FLAG_H_M * s;
+  ctx.fillStyle = '#e8e8e2';
+  ctx.fillRect(px - 0.04 * s, top, 0.08 * s, POST_M * s);
+  if (finish) {
+    const n = 4, m = 3, cw = fw / n, ch = fh / m;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      ctx.fillStyle = (i + j) & 1 ? '#111' : '#f6f6f2';
+      ctx.fillRect(px + i * cw, top + j * ch, cw + 0.5, ch + 0.5);
+    }
+  } else {
+    ctx.fillStyle = '#3fae5a'; ctx.fillRect(px, top, fw, fh);
+  }
+}
+
+// ---------- the course map ----------
+// Course along x (start -> finish, pointing the way the boats go on screen), river across: the far bank at the top,
+// the camera's bank at the bottom. Pink dot = Cambridge (you), dark blue = Oxford.
+const MAP_W = 250, MAP_H = 88, PAD = 22;
+export function drawMap(ctx, w, fwdSign, courseM, camM, oxM, camZ, oxZ) {
+  const x0 = w - MAP_W - 16, y0 = 16;
+  ctx.fillStyle = 'rgba(236,240,243,0.88)';
+  ctx.beginPath(); ctx.roundRect(x0, y0, MAP_W, MAP_H, 10); ctx.fill();
+  // river
+  const rx = x0 + 10, ry = y0 + 17, rw = MAP_W - 20, rh = MAP_H - 42;
+  ctx.fillStyle = '#9cc3d9'; ctx.fillRect(rx, ry, rw, rh);
+  ctx.fillStyle = '#6f9a5c'; ctx.fillRect(rx, ry - 3, rw, 3); ctx.fillRect(rx, ry + rh, rw, 3);
+  const mx = (m) => {
+    const k = (m + PAD) / (courseM + 2 * PAD);
+    return fwdSign > 0 ? rx + k * rw : rx + rw - k * rw;
+  };
+  const my = (Z) => ry + rh * (1 - Math.max(0, Math.min(1, (Z - Z_NEAR_LIMIT) / (Z_BANK - Z_NEAR_LIMIT))));
+  // start and finish
+  ctx.fillStyle = '#2f8f48'; ctx.fillRect(mx(0) - 1, ry - 3, 2, rh + 6);
+  const xf = mx(courseM);
+  for (let j = 0; j < 6; j++) {
+    ctx.fillStyle = j & 1 ? '#f6f6f2' : '#111';
+    ctx.fillRect(xf - 2, ry - 3 + (j * (rh + 6)) / 6, 4, (rh + 6) / 6 + 0.5);
+  }
+  ctx.font = '700 10px system-ui, sans-serif'; ctx.fillStyle = '#2a3238'; ctx.textAlign = 'center';
+  ctx.fillText('START', mx(0), y0 + 12);
+  ctx.fillText('FINISH', xf, y0 + 12);
+  // boats
+  dot(ctx, mx(Math.min(oxM, courseM + PAD)), my(oxZ), '#1f3a78', '#ffffff');
+  dot(ctx, mx(Math.min(camM, courseM + PAD)), my(camZ), '#f06aa8', '#5a1636');
+  ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#c23d7c'; ctx.fillText('● You', x0 + 12, y0 + MAP_H - 5);
+  ctx.fillStyle = '#1f3a78'; ctx.fillText('● Oxford', x0 + 58, y0 + MAP_H - 5);
+}
+function dot(ctx, x, y, fill, edge) {
+  ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, TAU); ctx.fill();
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, 5, 0, TAU); ctx.fill();
+}

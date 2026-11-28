@@ -32,11 +32,15 @@ const THIGH = 0.5, SHIN = 0.5, UPPER = 0.34, FORE = 0.34, TORSO = 0.56;
 const SKINS = [['#c98f6b', '#efc3a1'], ['#b98160', '#e5b493'], ['#94624a', '#c99272'], ['#6b4532', '#9a6a50'],
   ['#c88c66', '#f0c09c'], ['#ad7656', '#dcaa86'], ['#d29a78', '#f6cdb0'], ['#7d5440', '#ab7a5e']];
 const HAIRS = ['#c99a55', '#3b2a1c', '#7a5230', '#161212', '#b97f44', '#2e2117', '#a07040', '#1c1612'];
-const KIT = ['#3c7199', '#79aed3'];            // Cambridge-blue unisuit [shadow, light]: the far side
-const KIT_DARK = '#28506c';
-const PINK = ['#c23d7c', '#f28dbd'];           // the near side, the rowers YOU control
-const PINK_DARK = '#86264f';
-const KIT_SHADE = [KIT_DARK, KIT[0]], PINK_SHADE = [PINK_DARK, PINK[0]];   // far leg (pre-made: no allocation)
+// Unisuits: [shadow, light] and the far leg's [darker, shadow] (pre-made: no allocation per frame).
+const kitOf = (shadow, light, dark) => ({ c: [shadow, light], shade: [dark, shadow] });
+const CAM_BLUE = kitOf('#3c7199', '#79aed3', '#28506c');   // Cambridge, the far side
+const PINK = kitOf('#c23d7c', '#f28dbd', '#86264f');       // Cambridge, the near side: the rowers YOU control
+const OX_BLUE = kitOf('#1f3a78', '#4467ad', '#13254f');    // Oxford dark blue (lifted a little to show on the water)
+export const CREWS = {
+  cambridge: { near: PINK, far: CAM_BLUE, stripe: '#6fa8cf' },
+  oxford: { near: OX_BLUE, far: OX_BLUE, stripe: '#2c4f9a' },
+};
 const LIGHT_X = -0.6, LIGHT_Y = -0.8;          // light from the upper left of the screen
 
 const ease = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -121,7 +125,7 @@ function ik2(au, ah, bu, bh, l1, l2, sign) {
 }
 
 // ---------- the boat object ----------
-export function createEight({ Z, X = 0 }) {
+export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const sheerN = new Float32Array(N_HULL * 2), sheerF = new Float32Array(N_HULL * 2);
   const midN = new Float32Array(N_HULL * 2), waterN = new Float32Array(N_HULL * 2), waterF = new Float32Array(N_HULL * 2);
   const refl = new Float32Array(N_HULL * 2);
@@ -156,7 +160,8 @@ export function createEight({ Z, X = 0 }) {
   }
 
   const boat = {
-    Z, X, cx: 0, yaw: 0, tagX: 0, tagY: 0, phaseNear: 0.5, phaseFar: 0.5, bob: 0, t: 0,
+    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
+    speedK: 1,           // 0 = still in the water (no wake or bow wave), 1 = cruising
     nearAuto: true,      // before the race: the near side rows in time with the far side
     nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
     pending: 0,          // a stroke asked for that has not reached the catch yet
@@ -200,7 +205,7 @@ export function createEight({ Z, X = 0 }) {
         if (drops[o + 4] > 0.45) drops[o + 5] = 0;
       }
       wakeTimer += dt;
-      if (wakeTimer > 0.18) {
+      if (wakeTimer > 0.18 / Math.max(0.05, boat.speedK) && boat.speedK > 0.1) {
         wakeTimer = 0;
         for (let side = -1; side <= 1; side += 2) {
           P(-HALF_L - 0.2, side * 0.12, 0);
@@ -219,7 +224,7 @@ export function createEight({ Z, X = 0 }) {
       B = boat; setAxes(boat.yaw);
       drawWater(ctx, puddles, wakes, refl, waterN, waterF);
       drawEight(ctx, sheerN, sheerF, midN, waterN);
-      P(0, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the middle of the crew, for main.js's tag
+      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
       // splash droplets on top
       ctx.fillStyle = '#eef7ff';
       for (let o = 0; o < drops.length; o += 6) {
@@ -285,13 +290,14 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
   ctx.globalAlpha = 0.25; ctx.fillStyle = '#dfe3e2';
   band(ctx, waterN, refl); ctx.fill();
   ctx.globalAlpha = 1;
-  // bow wave
-  ctx.strokeStyle = 'rgba(240,248,255,0.75)';
+  // bow wave (only when moving)
+  ctx.strokeStyle = 'rgba(240,248,255,0.75)'; ctx.globalAlpha = Math.min(1, B.speedK * 1.5);
   for (let side = -1; side <= 1; side += 2) {
     P(HALF_L, 0, 0); const x0 = PX, y0 = PY; const lw = Math.max(1, px(0.035));
     P(HALF_L - 1.4, side * 0.4, 0);
     ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(PX, PY + Math.sin(B.t * 8)); ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 }
 
 function drawOar(ctx, seat, p) {
@@ -371,7 +377,7 @@ function drawOar(ctx, seat, p) {
 
 function drawRower(ctx, seat, p) {
   const sl = slide(p), skin = seat.skin;
-  const kit = seat.side > 0 ? PINK : KIT;
+  const set = seat.side > 0 ? B.crew.near : B.crew.far, kit = set.c;
   const lean = ((24 * Math.PI) / 180) * (1 - sl) - ((20 * Math.PI) / 180) * sl;
   const ankleU = seat.u - 0.22, ankleH = 0.16;
   const hipU = seat.u + 0.15 + 0.62 * sl, hipH = 0.30;
@@ -392,7 +398,7 @@ function drawRower(ctx, seat, p) {
     const cols = leg < 0 ? [skin[0], skin[0]] : skin;
     limb(ctx, kx, ky, ax, ay, wK, wA, cols);                                   // shin
     limb(ctx, hx, hy, kx, ky, wT, wK, cols);                                   // thigh
-    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? (seat.side > 0 ? PINK_SHADE : KIT_SHADE) : kit);
+    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? set.shade : kit);
     // sock and shoe at the foot stretcher
     ctx.fillStyle = '#f4f4f2'; capsule(ctx, ax + (kx - ax) * 0.12, ay + (ky - ay) * 0.12, ax, ay, wA * 0.55, wA * 0.55);
     P(ankleU - 0.16, v, ankleH - 0.06);
@@ -515,7 +521,7 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   ctx.lineCap = 'butt';
   ctx.strokeStyle = '#3a3f44'; ctx.lineWidth = Math.max(1, px(0.02));
   polyline(ctx, sheerN, 0, N_HULL - 1); ctx.stroke();
-  ctx.strokeStyle = '#6fa8cf'; ctx.lineWidth = Math.max(1, px(0.025));
+  ctx.strokeStyle = B.crew.stripe; ctx.lineWidth = Math.max(1, px(0.025));
   ctx.beginPath();
   for (let i = 3; i < N_HULL - 3; i++) {
     const u = -HALF_L + (i * 2 * HALF_L) / (N_HULL - 1);

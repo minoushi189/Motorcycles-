@@ -2,10 +2,10 @@
 //
 // Camera after pulfrich_canal/pulfrich_canal.py (the 30° seagull video): focal length 1000 px at 720 px tall
 // (65° wide), but raised to 2.1 m (video: 1.45 m) with the horizon 52% down (video: 56%), so it looks down on the
-// boat a little more steeply while the far bank stays on the same screen row. The eight starts 12.5 m away, centred
-// and side-on; the player steers it (up to 30° either way), so it comes nearer or goes further, but it never slides
-// sideways. The camera travels with the eight, so the eight holds still on the screen plane and everything else
-// streams backward: screen speed = vBankPx * Z_BANK / Z (nearer = faster).
+// boat a little more steeply while the far bank stays on the same screen row. Cambridge starts 11.0 m away (Oxford
+// rows 16.8 m away), centred and side-on; the player steers it (up to 30° either way), so it comes nearer or goes
+// further, but it never slides sideways. The camera travels with Cambridge, so Cambridge holds still on the screen
+// plane and everything else streams backward: screen speed = vBankPx * Z_BANK / Z (nearer = faster).
 //
 // The world is drawn in a "forward = +x" frame. main.js mirrors it when the grey filter is on the left eye, so the
 // scenery always streams in the direction that the brain reads as BEHIND the screen.
@@ -18,10 +18,11 @@ export const cam = {
 };
 
 // Distances from the camera (m).
-export const Z_PLAYER = 12.5, X_PLAYER = 0;     // the eight's centre at the start (it steers nearer or further)
+export const Z_PLAYER = 11.0, X_PLAYER = 0;     // Cambridge's centre at the start (it steers nearer or further)
+export const Z_OXFORD = 16.8;                   // Oxford's line: further out (it can be shoved towards the buoys)
 export const Z_BANK = 21;                       // far waterline (towpath edge)
 export const Z_PANO = 32;                       // the photo's trees and houses (for their scroll speed)
-export const BUOY_LINES = [20];                 // a line of regatta buoys between the eight and the bank
+export const BUOY_LINES = [20.4];               // a line of regatta buoys between the boats and the bank
 export const Z_NEAR_LIMIT = 5.6;                // the near blades bump the camera's bank here (nearest / farthest
                                                 // boat distance ≈ 2.1, so its size changes about 2× across the river)
 export const FAR_GAP = 0.5;                     // the far blades bump the buoys this far in front of them
