@@ -2,7 +2,7 @@
 
 towpath_pulfrich_v2_right_eye_lens.mp4 — 44 s, 1920x1080, 60 fps. Play fullscreen in a dim room.
 
-## Assets (all in assets/)
+## Assets (shared with the site, in the repo-root assets/: park2/ and textures/water/)
 | File | Used for | Source |
 |---|---|---|
 | Park2_posx.jpg, Park2_negz.jpg, Park2_negx.jpg, Park2_posz.jpg | far bank + sky (joined in this order into a 360° strip) | https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/cube/Park2/ |
