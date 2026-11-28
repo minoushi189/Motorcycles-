@@ -1,0 +1,14 @@
+{
+  "intro": ["Lens on. One eye only. Trust me, I'm a cox."],
+  "race_start": ["Attention… GO! Row, Cambridge, row!"],
+  "speeding_up": ["Faster! Come towards me! I want to see your face!"],
+  "slowing_down": ["You're sinking back into the screen. Pull!"],
+  "hazard_near": ["Swan, right in front of you! Change your depth!"],
+  "oxford_down": ["Oxford's hoverboat has crashed again. GO GO GO!"],
+  "oxford_restart": ["They're rebooting. Three… two…"],
+  "overtake_us": ["We're ahead! Oxford, eat our wake!"],
+  "overtake_them": ["Oxford are past us. Unacceptable."],
+  "eye_swap": ["Swap eyes. Watch the whole river turn inside out."],
+  "win": ["Cambridge win! Somebody throw me in the river!"],
+  "lose": ["Oxford win. I'm going to need a moment."]
+}

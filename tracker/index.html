@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arm tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="margin:0;background:#111;color:#ccc;font-family:system-ui,sans-serif;padding:24px">
+<h1>Arm tracker (Person C builds this, Sunday)</h1>
+<p>Webcam + MediaPipe Pose (tasks-vision, model saved in tracker/models/). Track the right wrist relative to the right shoulder.</p>
+<p>Detect each rowing stroke (pull = wrist moving back towards the body), compute stroke power 0..1 from stroke length and speed,
+then call publish('stroke', {power, rateSpm}) from shared/channel.js. The race already listens for it.</p>
+<p>Until then the race uses the keyboard: Space = one stroke.</p>
+</body>
+</html>
