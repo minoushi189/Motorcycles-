@@ -1,8 +1,8 @@
 // Shared camera and world layout for race-real/. Units: metres and CSS pixels.
 //
 // Same camera as pulfrich_canal/pulfrich_canal.py (the 30° seagull video): 1.45 m above the water, focal length
-// 1000 px at 720 px tall (65° wide), horizon 56% down the frame, the eight 13.5 m away and 2.1 m right of centre,
-// its bow turned 30° away from the screen. The camera travels with the eight, so the eight holds still on the
+// 1000 px at 720 px tall (65° wide), horizon 56% down the frame. The eight starts 12.5 m away, centred and side-on;
+// the player steers it (up to 30° either way), so it comes nearer or goes further, but it never slides sideways. The camera travels with the eight, so the eight holds still on the
 // screen plane and everything else streams backward: screen speed = vBankPx * Z_BANK / Z (nearer = faster).
 //
 // The world is drawn in a "forward = +x" frame. main.js mirrors it when the grey filter is on the left eye, so the
@@ -16,11 +16,12 @@ export const cam = {
 };
 
 // Distances from the camera (m).
-export const Z_PLAYER = 13.5, X_PLAYER = 2.1;   // the eight's centre
+export const Z_PLAYER = 12.5, X_PLAYER = 0;     // the eight's centre at the start (it steers nearer or further)
 export const Z_BANK = 21;                       // far waterline (towpath edge)
 export const Z_PANO = 32;                       // the photo's trees and houses (for their scroll speed)
-export const BUOY_LINES = [18.8];                // a line of regatta buoys between the eight and the bank
-export const Z_SPLIT_NEAR = 9.2;                // floating things nearer than this are drawn over the eight
+export const BUOY_LINES = [20];                 // a line of regatta buoys between the eight and the bank
+export const Z_NEAR_LIMIT = 5.2;                // the near blades bump the camera's bank here (just above the frame)
+export const FAR_GAP = 0.5;                     // the far blades bump the buoys this far in front of them
 
 export function resizeCamera(w, h) {
   cam.w = w; cam.h = h;

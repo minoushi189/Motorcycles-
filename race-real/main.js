@@ -3,11 +3,15 @@
 // the reflective rippled water, floating leaves, lily pads and buoys stream past behind it. A seagull flies the
 // other way and pops out in front.
 //
-// Speed is depth, all through shared/depth.js: your rowing speed sets how deep the far waterline sits behind the
-// screen (BANK_DEPTH_SLOW .. BANK_DEPTH_FAST); velocityForDepth gives its screen speed, and everything else that is
-// still in the water moves at that speed scaled by distance (flat travelling scroll, as in the video). Row harder:
-// the whole river streams faster and sinks deeper, so the eight stands further out in front of it.
-// Changes are eased over a couple of seconds because they shift every depth at once.
+// The boat cruises at a constant speed: the far waterline sits CRUISE_DEPTH behind the screen (through
+// shared/depth.js); velocityForDepth gives its screen speed, and everything else that is still in the water moves at
+// that speed scaled by distance (flat travelling scroll, as in the video).
+//
+// Rowing steers. You row the near side (Space, or the arm tracker's 'stroke' messages: one stroke each); the far
+// side rows by itself at a steady FAR_RATE. The boat turns towards the side that rows slower: row slower than the
+// far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
+// (higher, smaller). It starts side-on and turns up to 30° either way. Its blades bump the camera's bank or the
+// buoy line at the limits: a splash, and the boat slows for a few seconds (the river briefly gets shallower).
 //
 // No text sits on the scene during the race (static text competes with the depth); H shows a small HUD.
 import { loadConfig, saveConfig } from '../shared/config.js';
@@ -15,20 +19,26 @@ import { velocityForDepth, depthForVelocity, rightwardInFrontSign, cmToPx, pxToC
 import { fullscreenCanvas } from '../shared/canvas.js';
 import { startLoop } from '../shared/loop.js';
 import { publish, subscribe } from '../shared/channel.js';
-import { createRowingInput } from '../shared/input.js';
+import { createStrokes } from './strokes.js';
 import { createCox } from '../cox/cox.js';
-import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_BANK, Z_SPLIT_NEAR, BUOY_LINES } from './camera.js';
+import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_BANK, BUOY_LINES, Z_NEAR_LIMIT, FAR_GAP } from './camera.js';
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters } from './scenery.js';
 import { createEight } from './eight.js';
 import { createGull } from './gull.js';
 
-const BANK_DEPTH_SLOW = -0.4, BANK_DEPTH_FAST = -2.2;   // cm behind the screen, at the far waterline
+const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
 const RACE_S = 60;
-const SPEED_EASE_PER_S = 0.9;
+const FAR_RATE = 0.5;              // far side: strokes/s (30 a minute)
+const MAX_YAW = (30 * Math.PI) / 180;
+const FULL_LOCK_RATE = 0.2;        // strokes/s faster or slower than the far side that gives the full 30°
+const YAW_SPEED = (25 * Math.PI) / 180;     // rad/s the heading can change at most
+const V_LAT = 2.5;                 // m/s across the river at sin(yaw) = 1
+const BLADE_REACH = 3.6;           // m from the centreline to the blade tips
+const BUMP_SPEED = 0.35, SPEED_RECOVER_PER_S = 0.8, BUMP_STRAIGHTEN_S = 1.0;
+const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 
 let cfg = loadConfig();
 const view = fullscreenCanvas('#0b1418');
-const rowing = createRowingInput();
 subscribe((m) => { if (m.type === 'config') location.reload(); });
 
 const eight = createEight({ Z: Z_PLAYER, X: X_PLAYER });
@@ -36,19 +46,29 @@ const gull = createGull();
 let cox = null;
 createCox().then((c) => { cox = c; }).catch(() => {});
 
+const strokes = createStrokes(onStroke, FAR_RATE);
+
 const st = {
   ready: false, error: '', started: false, finished: false,
-  tRace: 0, sShown: 1 / 3, bankZ: 0, metres: 0, gullTimer: 5, lastSpeedLine: 0,
+  tRace: 0, speedK: 1, bankZ: CRUISE_DEPTH, metres: 0, gullTimer: 5,
+  bumps: 0, straightenT: 0, lastBumpT: -9, driftT: 0, lastDriftLine: -99,
   subtitle: '', subtitleT: 0, introA: 1,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
 };
 let builtW = 0, builtH = 0, vignette = null;
+if (st.debug) window.raceDebug = { st, eight, strokes };   // ?debug: inspect from the console
 
 loadSceneryImages().then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
 
+// One stroke of the near side (Space or the tracker). The first one starts the race.
+function onStroke() {
+  if (!st.ready || st.finished) return;
+  if (!st.started) startRace();
+  eight.stroke();
+}
+
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !st.started && st.ready) startRace();
   if ((e.key === 'r' || e.key === 'R') && st.finished) resetRace();
   if (e.key === 'h' || e.key === 'H') st.hud = !st.hud;
   if (e.key === 'd' || e.key === 'D') st.debug = !st.debug;
@@ -59,7 +79,6 @@ addEventListener('keydown', (e) => {
     publish('config');
   }
 });
-subscribe((m) => { if (m.type === 'stroke' && !st.started && st.ready) startRace(); });
 
 function say(event, interrupt = false) {
   const line = cox?.say(event, {}, { interrupt });
@@ -67,12 +86,18 @@ function say(event, interrupt = false) {
 }
 
 function startRace() {
-  st.started = true; st.finished = false; st.tRace = 0; st.metres = 0; st.gullTimer = 7; st.lastSpeedLine = 0;
+  st.started = true; st.finished = false; st.tRace = 0; st.metres = 0; st.gullTimer = 7;
+  st.bumps = 0; st.speedK = 1; st.straightenT = 0; st.lastBumpT = -9; st.driftT = 0; st.lastDriftLine = -99;
+  eight.nearAuto = false;
   say('race_start', true);
 }
-function resetRace() { st.started = false; st.finished = false; st.subtitle = ''; st.introA = 1; cox?.reset(); }
+function resetRace() {
+  st.started = false; st.finished = false; st.subtitle = ''; st.introA = 1; cox?.reset();
+  strokes.reset(FAR_RATE);   // the next stroke starts the race with your rate = the far side's
+}
 function finishRace() {
   st.finished = true;
+  eight.nearAuto = true;
   say('eye_swap', true);
 }
 
@@ -102,23 +127,38 @@ startLoop((dt, t, stats) => {
     if (st.tRace >= RACE_S) finishRace();
   }
 
-  // ----- rowing speed -> depth of the river -> its screen speed -----
-  const s = rowing.update(dt);
-  const sTarget = st.started && !st.finished ? s : 1 / 3;
-  st.sShown += (sTarget - st.sShown) * Math.min(1, SPEED_EASE_PER_S * dt);
-  st.bankZ = BANK_DEPTH_SLOW + (BANK_DEPTH_FAST - BANK_DEPTH_SLOW) * st.sShown;
-  const vBankPx = cmToPx(Math.abs(velocityForDepth(st.bankZ, cfg)), cfg);
-  const vBoatWaterPx = vBankPx * (Z_BANK / Z_PLAYER);
+  // ----- steering: your stroke rate against the far side's -----
+  const racing = st.started && !st.finished;
+  eight.nearRate = strokes.rate;
+  let yawTarget = 0;
+  if (racing) {
+    const diff = eight.nearRate - FAR_RATE;                 // + you row faster -> the far side is slower -> turn away
+    yawTarget = Math.max(-MAX_YAW, Math.min(MAX_YAW, (diff / FULL_LOCK_RATE) * MAX_YAW));
+  }
+  if (st.straightenT > 0) { st.straightenT -= dt; yawTarget = 0; }
+  const maxTurn = (st.straightenT > 0 ? 2.4 : 1) * YAW_SPEED * dt;
+  const dy = yawTarget - eight.yaw;
+  eight.yaw += dy > maxTurn ? maxTurn : dy < -maxTurn ? -maxTurn : dy;
+  if (racing) eight.Z += V_LAT * Math.sin(eight.yaw) * st.speedK * dt;
+  else if (st.finished) eight.Z += (Z_PLAYER - eight.Z) * Math.min(1, 0.4 * dt);   // drift back to the middle
+  checkLimits();
 
-  const strokeRate = st.started && !st.finished ? 0.42 + 0.36 * st.sShown : 0.4;   // strokes/s (25-47 spm)
-  eight.update(dt, strokeRate, vBoatWaterPx);
+  // ----- constant cruising speed (slower for a moment after a bump) -> depth of the river -> its screen speed -----
+  st.speedK += (1 - st.speedK) * Math.min(1, SPEED_RECOVER_PER_S * dt);
+  st.bankZ = CRUISE_DEPTH * st.speedK;
+  const vBankPx = cmToPx(Math.abs(velocityForDepth(st.bankZ, cfg)), cfg);
+  const vBoatWaterPx = vBankPx * (Z_BANK / eight.Z);
+
+  eight.update(dt, FAR_RATE, vBoatWaterPx);
   updateScenery(dt, vBankPx);
 
-  if (st.started && !st.finished) {
-    st.metres += (2.5 + 4 * st.sShown) * dt;          // course metres: 2.5 m/s easy to 6.5 m/s flat out
-    if (st.tRace - st.lastSpeedLine > 9) {
-      st.lastSpeedLine = st.tRace;
-      if (st.sShown > 0.7) say('speeding_up'); else if (st.sShown < 0.25) say('slowing_down');
+  if (racing) {
+    st.metres += (2.5 + 2 * st.speedK) * dt;           // course metres: 4.5 m/s cruising
+    // the cox notices when you have been turning hard for a while
+    if (Math.abs(eight.yaw) > DRIFT_LINE_YAW) st.driftT += dt; else st.driftT = 0;
+    if (st.driftT > 2 && st.tRace - st.lastDriftLine > 10) {
+      st.lastDriftLine = st.tRace;
+      say(eight.yaw < 0 ? 'drifting_in' : 'drifting_out');
     }
   }
 
@@ -131,11 +171,12 @@ startLoop((dt, t, stats) => {
   ctx.save();
   if (fwdSign < 0) { ctx.translate(w, 0); ctx.scale(-1, 1); }
   drawBackground(ctx, t);
+  const zSplit = eight.Z - 0.4;                      // floating things nearer than the boat are drawn over it
   drawFloaters(ctx, BUOY_LINES[0], 999, t);
   drawBuoyLine(ctx, 0, t);
-  drawFloaters(ctx, Z_SPLIT_NEAR, BUOY_LINES[0], t);
+  drawFloaters(ctx, zSplit, BUOY_LINES[0], t);
   eight.draw(ctx);
-  drawFloaters(ctx, 0, Z_SPLIT_NEAR, t);
+  drawFloaters(ctx, 0, zSplit, t);
   gull.draw(ctx);
   ctx.restore();
   ctx.drawImage(vignette, 0, 0, w, h);
@@ -143,6 +184,28 @@ startLoop((dt, t, stats) => {
   drawText(ctx, w, h, dt, stats);
   publishState(w, fwdSign, dt);
 });
+
+// ---------- limits: the blades bump the camera's bank or the buoy line ----------
+// Nearest and farthest points of the boat: blade tips across, bow and stern along.
+function checkLimits() {
+  const c = Math.cos(eight.yaw), sn = Math.abs(Math.sin(eight.yaw));
+  // blade tips of the end seats (about 4 m from the centre, 3.6 m out) or the bow / stern itself (8.8 m)
+  const reach = Math.max(BLADE_REACH * c + 4 * sn, 8.8 * sn);
+  const zMin = Z_NEAR_LIMIT + reach, zMax = BUOY_LINES[0] - FAR_GAP - reach;
+  let side = 0;
+  if (eight.Z < zMin) { eight.Z = zMin; side = 1; }
+  else if (eight.Z > zMax) { eight.Z = zMax; side = -1; }
+  if (!side || !(st.started && !st.finished)) return;
+  // only heading INTO the limit is a bump; turning away from it just swings the stern clear of it
+  if (side * eight.yaw >= 0) return;
+  st.straightenT = BUMP_STRAIGHTEN_S;
+  if (st.tRace - st.lastBumpT < 1.5) return;             // still in contact from the last bump
+  st.lastBumpT = st.tRace;
+  st.bumps++;
+  st.speedK = Math.min(st.speedK, BUMP_SPEED);
+  eight.bump(side);
+  say(side > 0 ? 'bump_bank' : 'bump_buoys', true);
+}
 
 // ---------- text: only before the start, after the finish, or when asked for (H) ----------
 function panel(ctx, x, y, w, h, light = false) {
@@ -161,7 +224,7 @@ function drawText(ctx, w, h, dt, stats) {
     ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, h * 0.12 + 46);
     ctx.fillStyle = '#c9ccc4'; ctx.font = '16px system-ui, sans-serif';
     ctx.fillText(`Grey lens over your ${cfg.filterEye.toUpperCase()} eye (E to switch) · both eyes open`, w / 2, h * 0.12 + 76);
-    ctx.fillText('Space = one stroke. Row harder and the river sinks deeper behind your boat.', w / 2, h * 0.12 + 100);
+    ctx.fillText('Space = one stroke for your side. Match the far side\'s rhythm to row straight.', w / 2, h * 0.12 + 100);
     ctx.textAlign = 'left';
     ctx.globalAlpha = 1;
   }
@@ -171,7 +234,7 @@ function drawText(ctx, w, h, dt, stats) {
     if (st.hudT > 0.1) {
       st.hudT = 0;
       st.hudA = st.started ? `${Math.max(0, RACE_S - st.tRace).toFixed(0)} s  ·  ${st.metres.toFixed(0)} m` : 'Ready';
-      st.hudB = `Speed ${(st.sShown * 100).toFixed(0)}%  ·  river ${st.bankZ.toFixed(1)} cm behind  ·  ${rowing.source}`;
+      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${(FAR_RATE * 60).toFixed(0)} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}°  ·  bumps ${st.bumps}`;
     }
     panel(ctx, 16, h - 76, 360, 60, true);
     ctx.fillStyle = '#e6e6e0'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillText(st.hudA, 30, h - 50);
@@ -188,7 +251,7 @@ function drawText(ctx, w, h, dt, stats) {
     ctx.textAlign = 'center';
     panel(ctx, w / 2 - 330, h * 0.3, 660, 150);
     ctx.fillStyle = '#ffffff'; ctx.font = '800 48px system-ui, sans-serif';
-    ctx.fillText(`${st.metres.toFixed(0)} m`, w / 2, h * 0.3 + 60);
+    ctx.fillText(`${st.metres.toFixed(0)} m  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}`, w / 2, h * 0.3 + 60);
     ctx.font = '600 19px system-ui, sans-serif';
     ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, h * 0.3 + 98);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#c9ccc4';
@@ -198,7 +261,7 @@ function drawText(ctx, w, h, dt, stats) {
 
   if (st.debug) {
     ctx.fillStyle = '#9aa'; ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText(`FPS ${stats.fps}  slow frames ${stats.slowFrames}  river ${st.bankZ.toFixed(2)} cm  gull ${gull.active ? gull.zCm.toFixed(1) : '-'} cm  px/cm ${cfg.pxPerCm}  delay ${cfg.eyeDelayMs} ms`, 16, 18);
+    ctx.fillText(`FPS ${stats.fps}  slow frames ${stats.slowFrames}  river ${st.bankZ.toFixed(2)} cm  boat ${eight.Z.toFixed(1)} m ${((eight.yaw * 180) / Math.PI).toFixed(1)}°  strokes ${strokes.count}  gull ${gull.active ? gull.zCm.toFixed(1) : '-'} cm  px/cm ${cfg.pxPerCm}  delay ${cfg.eyeDelayMs} ms`, 16, 18);
   }
 }
 
@@ -215,7 +278,7 @@ function publishState(w, fwdSign, dt) {
   st.publishT = 0;
   const sx = (x) => pxToCm(fwdSign < 0 ? w - x : x, cfg);
   const mid = sx(w / 2);
-  const waterZ = depthAt(Z_PLAYER);
+  const waterZ = depthAt(eight.Z);
   msgObjects[0].xCm = mid; msgObjects[0].zCm = 0;
   msgObjects[1].xCm = mid; msgObjects[1].zCm = waterZ;
   msgObjects[2].xCm = mid; msgObjects[2].zCm = st.bankZ;
@@ -225,6 +288,9 @@ function publishState(w, fwdSign, dt) {
     objects: gull.active ? msgObjects : msgObjects.slice(0, 3),
     playerZ: 0,
     sceneryZ: st.bankZ,
+    boatDistM: eight.Z,
+    yawDeg: (eight.yaw * 180) / Math.PI,
+    bumps: st.bumps,
     score: st.metres,
   });
 }

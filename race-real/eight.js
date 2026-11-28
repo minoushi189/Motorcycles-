@@ -7,13 +7,16 @@
 // two-bone IK), unisuits, necks, ears, sunglasses and caps; catch splashes, puddles, wake and a hull reflection.
 //
 // Boat frame: u along the boat towards the bow, v across towards starboard (the camera side), h up from the water.
-// Camera as pulfrich_canal.py: the boat's centre is X m right of the screen centre, Z m away, bow turned 30° away.
+// Camera as pulfrich_canal.py. The boat's centre is X m right of the screen centre and Z m away; its heading (yaw)
+// is 0 when side-on and + when the bow turns away from the camera. main.js steers yaw and Z.
+// Two stroke cycles: the far (port) side rows on its own; the near (starboard) side takes one stroke per call to
+// stroke() and otherwise waits at frontstops, blades squared just above the water.
 // Everything is projected each frame through P(); scratch values live at module scope (no per-frame allocation).
 import { cam, pxPerM } from './camera.js';
 
-const ANG = (30 * Math.PI) / 180;
-const AX0 = Math.cos(ANG), AX1 = Math.sin(ANG);   // bow direction in (X, Z): right and away
-const SB0 = AX1, SB1 = -AX0;                       // starboard: towards the camera
+let AX0 = 1, AX1 = 0;                              // bow direction in (X, Z): right (and away when yaw > 0)
+let SB0 = 0, SB1 = -1;                             // starboard: towards the camera
+function setAxes(yaw) { AX0 = Math.cos(yaw); AX1 = Math.sin(yaw); SB0 = AX1; SB1 = -AX0; }
 const HALF_L = 8.8, GUN_H = 0.24;
 const INBOARD = 1.12, OUTBOARD = 2.62, PIN_V = 0.84, PIN_H = 0.36;
 const DRIVE = 0.36, PHI_C = (52 * Math.PI) / 180, PHI_F = (-38 * Math.PI) / 180;
@@ -35,9 +38,14 @@ const SEATS = [];
 for (let i = 1; i <= 8; i++) {
   SEATS.push({ i, u: -5.0 + (8 - i) * 1.3, side: i % 2 === 0 ? -1 : 1, skin: SKINS[i - 1], hair: HAIRS[i - 1], cap: i === 2 || i === 5 || i === 7 });
 }
-const PORT = SEATS.filter((s) => s.side < 0).sort((a, b) => b.u - a.u);   // bow end is farther: draw first
-const STBD = SEATS.filter((s) => s.side > 0).sort((a, b) => b.u - a.u);
-const PEOPLE = [...SEATS].sort((a, b) => b.u - a.u);
+// Draw order, far to near: bow first when the bow is turned away (yaw > 0), stern first when it points at us.
+const PORT_BOW = SEATS.filter((s) => s.side < 0).sort((a, b) => b.u - a.u);
+const STBD_BOW = SEATS.filter((s) => s.side > 0).sort((a, b) => b.u - a.u);
+const PEOPLE_BOW = [...SEATS].sort((a, b) => b.u - a.u);
+const PORT_STERN = [...PORT_BOW].reverse(), STBD_STERN = [...STBD_BOW].reverse(), PEOPLE_STERN = [...PEOPLE_BOW].reverse();
+const WAIT = 0.93;                 // near side waits here between strokes: end of the recovery, blades just clear
+const NEAR_MIN_SPEED = 0.55;       // strokes/s the near side moves at, at least (a drive never looks sluggish)
+const phaseOf = (seat) => (seat.side > 0 ? B.phaseNear : B.phaseFar);
 
 // ---------- projection ----------
 let B = null, PX = 0, PY = 0, PZ = 1;
@@ -115,40 +123,63 @@ export function createEight({ Z, X = 0 }) {
   const drops = new Float32Array(96 * 6); let dropNext = 0;     // x, y, vx, vy, age, alive
   let wakeTimer = 0;
 
+  function catchSplash(side, n) {
+    for (const seat of SEATS) {
+      if (seat.side !== side) continue;
+      oarGeometry(seat, 0.02);
+      P(OG.bu, OG.bv, 0);
+      const s = cam.F / PZ;
+      for (let k = 0; k < n; k++) {
+        const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
+        drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
+        drops[o + 2] = (Math.random() - 0.3) * 0.8 * s; drops[o + 3] = -(1.2 + Math.random() * 1.3) * s;
+        drops[o + 4] = 0; drops[o + 5] = 1;
+      }
+    }
+  }
+  function releasePuddles(side) {
+    for (const seat of SEATS) {
+      if (seat.side !== side) continue;
+      oarGeometry(seat, DRIVE - 1e-4);
+      const k = PIN_H / (PIN_H - OG.bh);
+      P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
+      const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
+      puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = cam.F / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
+    }
+  }
+
   const boat = {
-    Z, X, cx: 0, phase: 0.5, bob: 0, t: 0,
-    update(dt, strokeRate, vWaterPx) {
-      // strokeRate in strokes/s; vWaterPx = screen speed of still water at the boat's distance (px/s, backward)
+    Z, X, cx: 0, yaw: 0, phaseNear: 0.5, phaseFar: 0.5, bob: 0, t: 0,
+    nearAuto: true,      // before the race: the near side rows in time with the far side
+    nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
+    pending: 0,          // a stroke asked for that has not reached the catch yet
+    stroke() { boat.pending = 1; },
+    // Splash along one side (+1 near, -1 far) when the blades hit the bank or the buoys.
+    bump(side) { B = boat; setAxes(boat.yaw); catchSplash(side, 7); },
+    update(dt, farRate, vWaterPx) {
+      // farRate in strokes/s; vWaterPx = screen speed of still water at the boat's distance (px/s, backward)
       boat.t += dt;
-      const prev = boat.phase;
-      boat.phase = (boat.phase + strokeRate * dt) % 1;
-      boat.bob = 0.012 * Math.sin(boat.t * 2 * Math.PI * strokeRate + 0.6);
-      B = boat;
-      const s0 = pxPerM(Z);
-      // catch: blades go in -> splash droplets
-      if (boat.phase < prev) {
-        for (const seat of SEATS) {
-          oarGeometry(seat, 0.02);
-          P(OG.bu, OG.bv, 0);
-          const s = cam.F / PZ;
-          for (let k = 0; k < 4; k++) {
-            const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
-            drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
-            drops[o + 2] = (Math.random() - 0.3) * 0.8 * s; drops[o + 3] = -(1.2 + Math.random() * 1.3) * s;
-            drops[o + 4] = 0; drops[o + 5] = 1;
-          }
-        }
+      B = boat; setAxes(boat.yaw);
+      const prevF = boat.phaseFar, prevN = boat.phaseNear;
+      boat.phaseFar = (boat.phaseFar + farRate * dt) % 1;
+      if (boat.nearAuto) {
+        boat.phaseNear = boat.phaseFar; boat.pending = 0;
+      } else if (boat.phaseNear >= WAIT && boat.phaseNear < WAIT + 1e-6 && !boat.pending) {
+        // waiting at frontstops for your next stroke
+      } else {
+        const speed = Math.max(NEAR_MIN_SPEED, boat.nearRate) * (boat.pending ? 1.35 : 1);
+        let p = boat.phaseNear + speed * dt;
+        if (p >= 1) { p -= 1; boat.pending = 0; }
+        else if (!boat.pending && boat.phaseNear < WAIT && p >= WAIT) p = WAIT;
+        boat.phaseNear = p;
       }
-      // release: blades leave the water -> puddles that stay put in the water
-      if (prev < DRIVE && boat.phase >= DRIVE) {
-        for (const seat of SEATS) {
-          oarGeometry(seat, DRIVE - 1e-4);
-          const k = PIN_H / (PIN_H - OG.bh);
-          P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
-          const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
-          puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = cam.F / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
-        }
-      }
+      boat.bob = 0.012 * Math.sin(boat.phaseFar * TAU + 0.6);
+      const s0 = pxPerM(boat.Z);
+      // catch: blades go in -> splash droplets; release: blades leave the water -> puddles that stay put
+      if (boat.phaseFar < prevF) catchSplash(-1, 4);
+      if (boat.phaseNear < prevN) catchSplash(1, 4);
+      if (prevF < DRIVE && boat.phaseFar >= DRIVE) releasePuddles(-1);
+      if (prevN < DRIVE && boat.phaseNear >= DRIVE) releasePuddles(1);
       for (let o = 0; o < puddles.length; o += 5) {
         if (!puddles[o + 4]) continue;
         puddles[o + 3] += dt;
@@ -178,7 +209,7 @@ export function createEight({ Z, X = 0 }) {
       }
     },
     draw(ctx) {
-      B = boat;
+      B = boat; setAxes(boat.yaw);
       drawWater(ctx, puddles, wakes, refl, waterN, waterF);
       drawEight(ctx, sheerN, sheerF, midN, waterN);
       // splash droplets on top
@@ -186,7 +217,7 @@ export function createEight({ Z, X = 0 }) {
       for (let o = 0; o < drops.length; o += 6) {
         if (!drops[o + 5]) continue;
         ctx.globalAlpha = 0.85 * (1 - drops[o + 4] / 0.45);
-        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * pxPerM(Z)), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * pxPerM(boat.Z)), 0, TAU); ctx.fill();
       }
       ctx.globalAlpha = 1;
     },
@@ -440,8 +471,8 @@ function drawCox(ctx) {
 }
 
 function drawEight(ctx, sheerN, sheerF, midN, waterN) {
-  const p = B.phase;
-  for (const seat of PORT) drawOar(ctx, seat, p);
+  const bowAway = B.yaw >= 0;
+  for (const seat of bowAway ? PORT_BOW : PORT_STERN) drawOar(ctx, seat, phaseOf(seat));
 
   outline(sheerN, 1, GUN_H); outline(sheerF, -1, GUN_H);
   // carbon cockpit between the gunwales
@@ -460,7 +491,7 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   P(5.3, halfBeam(5.3), GUN_H + 0.01); ctx.beginPath(); ctx.moveTo(PX, PY);
   P(5.7, 0, GUN_H + 0.07); ctx.lineTo(PX, PY); P(5.3, -halfBeam(5.3), GUN_H + 0.01); ctx.lineTo(PX, PY); ctx.stroke();
 
-  for (const seat of PEOPLE) drawRower(ctx, seat, p);
+  for (const seat of bowAway ? PEOPLE_BOW : PEOPLE_STERN) drawRower(ctx, seat, phaseOf(seat));
   drawCox(ctx);
 
   // near topsides: white hull, lighter upper band, shaded lower band, dark waterline
@@ -499,5 +530,5 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   P(HALF_L, 0, GUN_H + 0.04);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(PX, PY, Math.max(1.5, px(0.045)), 0, TAU); ctx.fill();
 
-  for (const seat of STBD) drawOar(ctx, seat, p);
+  for (const seat of bowAway ? STBD_BOW : STBD_STERN) drawOar(ctx, seat, phaseOf(seat));
 }
