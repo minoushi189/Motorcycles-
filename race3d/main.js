@@ -2,12 +2,15 @@
 import * as THREE from 'three';
 import { startLoop } from '../shared/loop.js';
 import { loadAssets } from './assets.js';
-import { createView, updateChaseCamera, snapChaseCamera } from './view3d.js';
+import { createView, updateChaseCamera, snapChaseCamera, setCameraBridges } from './view3d.js';
 import { createLighting } from './lighting.js';
 import { createWater } from './water.js';
 import { createGround } from './env/ground.js';
+import { createBuildings } from './env/buildings.js';
+import { createBridges } from './env/bridges.js';
+import { createLandmarks } from './env/landmarks.js';
 import { buildEight, CAM, OXF } from './props/eight.js';
-import { createRace } from './race.js';
+import { createRace, setObstacles } from './race.js';
 import { createHud } from './hud.js';
 import { createDebug } from './debug.js';
 import { initCourse, toWorld, yawAt, START_S } from './course.js';
@@ -28,6 +31,13 @@ async function boot() {
   const lighting = createLighting(renderer, scene, assets.hdr);
   const water = createWater(scene, lighting.sunDir);
   createGround(scene, assets.data, assets.sets);
+  await progress(0.62, 'Building Cambridge…');
+  createBuildings(scene, assets.data, assets.sets);
+  const bridges = createBridges(scene, assets.data, assets.sets);
+  const { puntZones } = createLandmarks(scene, assets.data, assets.sets);
+  setCameraBridges(bridges);
+  setObstacles(bridges, puntZones);
+  console.info('race3d bridges:', bridges.map((b) => `${b.name} @${Math.round(b.s)}m`).join(', '));
 
   await progress(0.75, 'Boating crews…');
   const cam = buildEight(CAM); scene.add(cam.group);
@@ -37,7 +47,7 @@ async function boot() {
   const debug = createDebug(renderer);
   const st = race.state;
 
-  function place(dt, t) {
+  let place = function (dt, t) {
     const s = START_S + st.s, so = START_S + st.ox.s;
     toWorld(s, st.lat, Math.sin(t * 2) * 0.03, cam.group.position);
     cam.group.rotation.set(0, yawAt(s), Math.sin(t * 1.3) * 0.008);
@@ -48,7 +58,7 @@ async function boot() {
     updateChaseCamera(camera, dt, t, s, st.lat);
     lighting.update(cam.group.position, camera);
     water.update(dt, camera);
-  }
+  };
 
   // ?exp=… switches features off for performance experiments (debug only).
   const exp = new URLSearchParams(location.search).get('exp') || '';
@@ -71,7 +81,10 @@ async function boot() {
   addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') snapChaseCamera(); });
 
   debug.resetWorst();
+  const bench = new URLSearchParams(location.search).has('bench') ? createBench() : null;
+  const benchMove = new URLSearchParams(location.search).get('bench') === 'move';
   const stats = startLoop((dt) => {
+    if (bench) { bench.step(dt); if (!benchMove) dt = 0; } // frozen race (or ?bench=move) for like-for-like GPU timings
     race.update(dt);
     place(dt, st.t);
     renderer.info.reset();
@@ -81,12 +94,55 @@ async function boot() {
     hud.update(dt, st);
     debug.frame(dt, stats);
   });
+  // ?bench: within one page load, time the GPU for each configuration (3 s each) at a fixed spot.
+  function createBench() {
+    const layerMeshes = []; scene.traverse((o) => { if (o.isMesh && o.layers.mask === 2) layerMeshes.push(o); });
+    const groundMeshes = []; scene.traverse((o) => { if (o.isMesh && o.renderOrder <= -8 && o.renderOrder >= -10) groundMeshes.push(o); });
+    const reflect = water.mesh.onBeforeRender;
+    const reset = () => {
+      water.mesh.onBeforeRender = reflect; water.mesh.visible = true; renderer.shadowMap.enabled = true;
+      for (const m of layerMeshes) m.visible = true; for (const m of groundMeshes) m.visible = true;
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); renderer.setSize(innerWidth, innerHeight, false);
+    };
+    const configs = [
+      ['all', () => {}],
+      ['no reflection', () => { water.mesh.onBeforeRender = () => {}; }],
+      ['no shadows', () => { renderer.shadowMap.enabled = false; }],
+      ['no buildings', () => { for (const m of layerMeshes) m.visible = false; }],
+      ['no ground', () => { for (const m of groundMeshes) m.visible = false; }],
+      ['no water', () => { water.mesh.visible = false; }],
+      ['half res', () => { renderer.setPixelRatio(0.5); renderer.setSize(innerWidth, innerHeight, false); }],
+      ['all (again)', () => {}],
+    ];
+    let i = -1, t = 0, acc = 0, n = 0;
+    const results = [];
+    const next = () => { i++; t = 0; acc = 0; n = 0; reset(); if (i < configs.length) configs[i][1](); };
+    next();
+    return {
+      step(dt) {
+        if (i >= configs.length) return;
+        t += dt;
+        const g = debug.snapshot(stats).gpuAvgMs;
+        if (t > 1 && g) { acc += debug.gpuLast(); n++; }
+        if (t > 4) { results.push([configs[i][0], +(acc / Math.max(1, n)).toFixed(2)]); next(); }
+      },
+      results,
+    };
+  }
+
   // Read-only hook for headless checks (DevTools protocol): the same numbers as the ?debug overlay.
   window.__race3d = {
-    snapshot: () => ({ ...debug.snapshot(stats), raceT: +st.t.toFixed(1), s: Math.round(st.s) }),
+    snapshot: () => ({ ...debug.snapshot(stats), raceT: +st.t.toFixed(1), s: Math.round(st.s), bench: bench?.results }),
     // Jump along the course (for screenshots of a given landmark): ?at=<metres from start>.
     jump: (m) => { st.s = m; st.ox.s = m + 12; snapChaseCamera(); },
   };
+  // ?look=x,z[,height]: aim the camera at a world point (screenshots of landmarks off the river line).
+  const look = (new URLSearchParams(location.search).get('look') || '').split(',').map(Number);
+  if (look.length >= 2) {
+    const target = new THREE.Vector3(look[0], look[2] || 15, look[1]);
+    const orig = place;
+    place = (dt, t) => { orig(dt, t); camera.position.y = 6; camera.lookAt(target); };
+  }
   const at = new URLSearchParams(location.search).get('at');
   if (at) window.__race3d.jump(+at);
 }

@@ -71,6 +71,20 @@ export function pbr(sets, id, { tile = 4, color = 0xffffff, roughness = 1, norma
   return m;
 }
 
+// Pull a photo texture towards a flat colour (keeps its detail, lowers its contrast): pale Cambridge limestone
+// from a darker, blotchier scan. Chains with any existing onBeforeCompile.
+export function soften(mat, color, amount) {
+  const prev = mat.onBeforeCompile;
+  const c = new THREE.Color(color);
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)}) * (0.75 + 0.5 * dot(diffuseColor.rgb, vec3(0.333))), ${amount.toFixed(2)});`);
+  };
+  mat.customProgramCacheKey = () => 'soften' + color + amount + (prev ? 'p' : '');
+  return mat;
+}
+
 // Small seeded RNG so procedural placement looks the same on every load.
 export function mulberry(seed) {
   let a = seed >>> 0;

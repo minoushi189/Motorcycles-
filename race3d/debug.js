@@ -69,5 +69,5 @@ export function createDebug(renderer) {
       gpuAvgMs: g ? +g.avg.toFixed(2) : null, gpuMaxMs: g ? +g.max.toFixed(2) : null };
   }
   return { frame, resetWorst, snapshot, addLine: (f) => extras.push(f),
-    gpuBegin: () => gpu?.begin(), gpuEnd: () => gpu?.end() };
+    gpuBegin: () => gpu?.begin(), gpuEnd: () => gpu?.end(), gpuLast: () => (gpu ? gpu.read().last : 0) };
 }

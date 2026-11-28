@@ -34,6 +34,20 @@ Run `python3 -m http.server 8000` in the repo root and open http://localhost:800
   (WebGL timer query); `?exp=noreflect,noshadow,nobg,noground,nowater` switch features off for profiling;
   `?at=<m>` jumps along the course.
 
+- **Stage 2: buildings and landmarks.** 2,440 OSM buildings extruded from real footprints and heights
+  (`env/buildings.js`): limestone (colleges/chapels), Cambridge brick, red-brick boathouses; hipped slate roofs on
+  rectangular footprints, flat lead elsewhere; procedural windows in the wall shader; merged per material in 520 m
+  tiles (layer 1: skipped by the water reflection pass). Hand-modelled at their real OSM positions
+  (`env/bridges.js`, `env/landmarks.js`): Mathematical Bridge (timber tangent/radial truss), King's Bridge, Clare
+  Bridge (3 arches, stone balls), Garret Hostel Bridge (concrete hump), Trinity Bridge (3 arches), Kitchen Bridge,
+  Bridge of Sighs (covered Gothic gallery), Magdalene and Victoria Avenue (cast iron), plus a plain footbridge for
+  every other OSM bridge over the course (Silver Street, Jesus Green, Fort St George, Cutter Ferry, Elizabeth Way);
+  King's College Chapel on its OSM footprint (12 bays, buttresses, pinnacles, 4 corner turrets, great windows);
+  boathouse balconies and club flags; moored punt rafts at the Mill Pond, King's, Trinity Hall and Quayside.
+  Lanes funnel into the centre arch at bridges with river piers and around punt rafts; the chase camera dips
+  under each bridge's real clearance. `?look=x,z,h` aims the camera at a point (screenshots); `?bench` and
+  `?bench=move` time GPU cost per feature in one page load.
+
 ## Missing assets
 - Water normal map: generated in code (the three.js `waternormals.jpg` from a teammate has unclear authorship).
 - Teammate assets not used (licence): Park2 cube map (Humus, custom non-CC licence), waternormals.jpg (unknown).

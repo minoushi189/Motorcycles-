@@ -14,6 +14,7 @@ export function createView(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 3000);
+  camera.layers.enable(1); // layer 1 = city buildings (not drawn in the water reflection)
 
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -27,11 +28,23 @@ export function createView(canvas) {
 
 // Chase camera. Positions come from course coordinates so it follows the bends.
 const BACK = 15, UP = 4, AHEAD = 16, LOOK_UP = 0.8;
+// Bridges on the course: the camera dips below each one's clearance as it passes underneath.
+let bridgeList = [];
+export function setCameraBridges(list) { bridgeList = list; }
+function ceilingAt(s) {
+  let c = UP;
+  for (let i = 0; i < bridgeList.length; i++) {
+    const b = bridgeList[i];
+    c = Math.min(c, b.clearance - 0.9 + Math.max(0, Math.abs(s - b.s) - 5) * 0.18);
+  }
+  return Math.max(1.4, c);
+}
 const camGoal = new THREE.Vector3(), lookGoal = new THREE.Vector3(), look = new THREE.Vector3();
 let primed = false;
 
 export function updateChaseCamera(camera, dt, t, s, lat) {
-  toWorld(s - BACK, lat * 0.6, UP + Math.sin(t * 0.5) * 0.15, camGoal);
+  const camS = s - BACK;
+  toWorld(camS, lat * 0.6, Math.min(UP + Math.sin(t * 0.5) * 0.15, ceilingAt(camS)), camGoal);
   camGoal.x += Math.sin(t * 0.37) * 0.35; // gentle sway
   toWorld(s + AHEAD, lat * 0.35, LOOK_UP, lookGoal);
   if (!primed) { camera.position.copy(camGoal); look.copy(lookGoal); primed = true; }

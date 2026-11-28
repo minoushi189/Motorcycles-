@@ -5,9 +5,22 @@ import { subscribe } from '../shared/channel.js';
 
 const HULL_CLEAR = 2.2;                      // keep the hull this far from the bank (oars may brush it, as on the Cam)
 const OX_LANE = -0.42, PLAYER_LANE = 0.32;   // fraction of the bank distance (Oxford left, Cambridge right)
+// Obstacles that narrow the lanes (set once at boot): bridge piers in the river and moored punt rafts.
+let bridges = [], puntZones = [];
+export function setObstacles(b, p) { bridges = b.filter((x) => x.pinch); puntZones = p; }
 export const laneLimits = (s, out) => {
-  out.min = -Math.max(0.5, bankLeft(START_S + s) - HULL_CLEAR);
-  out.max = Math.max(0.5, bankRight(START_S + s) - HULL_CLEAR);
+  const S = START_S + s;
+  let left = bankLeft(S) - HULL_CLEAR, right = bankRight(S) - HULL_CLEAR;
+  for (const z of puntZones) { // rafts of moored punts, ramped in over 10 m at each end
+    const d = Math.max(z.s0 - s, s - z.s1, 0), k = Math.max(0, 1 - d / 10);
+    if (k > 0) { if (z.side > 0) right -= z.depth * k; else left -= z.depth * k; }
+  }
+  for (const b of bridges) { // piers: funnel into the centre arch (cone over ~25 m)
+    const half = b.pinch - 1.1 + Math.max(0, Math.abs(S - b.s) - 4) * 0.45;
+    left = Math.min(left, half - b.center); right = Math.min(right, half + b.center);
+  }
+  out.min = -Math.max(0.4, left);
+  out.max = Math.max(0.4, right);
   return out;
 };
 const lim = { min: 0, max: 0 };
@@ -74,8 +87,10 @@ export function createRace() {
     st.s += st.v * dt;
     if (keys.left) st.lat -= 6 * dt;
     if (keys.right) st.lat += 6 * dt;
+    // Stay inside the lane limits; if they narrow (bridge, punts) the boat eases across instead of jumping.
     laneLimits(st.s, lim);
-    st.lat = Math.max(lim.min, Math.min(lim.max, st.lat));
+    if (st.lat > lim.max) st.lat = Math.max(lim.max, st.lat - 2.5 * dt);
+    else if (st.lat < lim.min) st.lat = Math.min(lim.min, st.lat + 2.5 * dt);
     st.phase += dt * (0.6 + st.power * 1.1); // strokes per second
 
     // Stroke rate over the last 10 s.
@@ -92,8 +107,9 @@ export function createRace() {
     o.s += o.v * dt;
     o.phase += dt * (o.running ? 1.4 : 0.2);
     // Oxford holds its line: a fixed share of the left bank distance, eased so bridges don't jerk it.
-    const want = -bankLeft(START_S + o.s) * Math.abs(OX_LANE);
-    o.lat += (want - o.lat) * Math.min(1, dt * 0.8);
+    laneLimits(o.s, lim);
+    const want = Math.max(lim.min, Math.min(lim.max, -bankLeft(START_S + o.s) * Math.abs(OX_LANE)));
+    o.lat += Math.max(-2.5 * dt, Math.min(2.5 * dt, want - o.lat));
 
     // Leader + finish.
     const lead = st.s > o.s + 2 ? 'cam' : st.s < o.s - 2 ? 'ox' : 'level';
