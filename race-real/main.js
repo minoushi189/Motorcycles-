@@ -23,7 +23,7 @@ import { createStrokes } from './strokes.js';
 import { createCox } from '../cox/cox.js';
 import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_BANK, BUOY_LINES, Z_NEAR_LIMIT, FAR_GAP } from './camera.js';
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters } from './scenery.js';
-import { createEight } from './eight.js';
+import { createEight, BOAT_SCALE } from './eight.js';
 import { createGull } from './gull.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -34,7 +34,14 @@ const FULL_LOCK_RATE = 0.2;        // strokes/s faster or slower than the far si
 const YAW_SPEED = (25 * Math.PI) / 180;     // rad/s the heading can change at most
 const V_LAT = 2.5;                 // m/s across the river at sin(yaw) = 1
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips
-const BUMP_SPEED = 0.35, SPEED_RECOVER_PER_S = 0.8, BUMP_STRAIGHTEN_S = 1.0;
+// Bumps: the boat slows hard (eased over about 0.4 s, so the river's depth never jumps), stays slow while it
+// scrapes along the bank or the buoys, and only gathers speed again slowly once it is clear.
+const BUMP_SPEED = 0.15;           // speed factor right after a bump
+const SCRAPE_SPEED = 0.2;          // speed factor while still touching the limit
+const DECEL_PER_S = 2.2;           // how fast the speed factor can fall
+const ACCEL_PER_S = 0.11;          // how fast it can rise again: from a bump back to cruising takes about 8 s
+const CONTACT_ZONE = 0.35;         // m: this close to a limit still counts as scraping along it
+const CLEAR_BEFORE_BUMP_S = 1.0;   // be clear of the limit this long before touching it again is a new bump
 const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 
 let cfg = loadConfig();
@@ -50,8 +57,8 @@ const strokes = createStrokes(onStroke, FAR_RATE);
 
 const st = {
   ready: false, error: '', started: false, finished: false,
-  tRace: 0, speedK: 1, bankZ: CRUISE_DEPTH, metres: 0, gullTimer: 5,
-  bumps: 0, straightenT: 0, lastBumpT: -9, driftT: 0, lastDriftLine: -99,
+  tRace: 0, speedK: 1, speedCap: 1, scraping: false, bankZ: CRUISE_DEPTH, metres: 0, gullTimer: 5,
+  bumps: 0, clearT: 9, driftT: 0, lastDriftLine: -99,
   subtitle: '', subtitleT: 0, introA: 1,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
@@ -87,7 +94,7 @@ function say(event, interrupt = false) {
 
 function startRace() {
   st.started = true; st.finished = false; st.tRace = 0; st.metres = 0; st.gullTimer = 7;
-  st.bumps = 0; st.speedK = 1; st.straightenT = 0; st.lastBumpT = -9; st.driftT = 0; st.lastDriftLine = -99;
+  st.bumps = 0; st.speedK = 1; st.speedCap = 1; st.scraping = false; st.clearT = 9; st.driftT = 0; st.lastDriftLine = -99;
   eight.nearAuto = false;
   say('race_start', true);
 }
@@ -135,16 +142,20 @@ startLoop((dt, t, stats) => {
     const diff = eight.nearRate - FAR_RATE;                 // + you row faster -> the far side is slower -> turn away
     yawTarget = Math.max(-MAX_YAW, Math.min(MAX_YAW, (diff / FULL_LOCK_RATE) * MAX_YAW));
   }
-  if (st.straightenT > 0) { st.straightenT -= dt; yawTarget = 0; }
-  const maxTurn = (st.straightenT > 0 ? 2.4 : 1) * YAW_SPEED * dt;
+  const maxTurn = YAW_SPEED * dt;
   const dy = yawTarget - eight.yaw;
   eight.yaw += dy > maxTurn ? maxTurn : dy < -maxTurn ? -maxTurn : dy;
   if (racing) eight.Z += V_LAT * Math.sin(eight.yaw) * st.speedK * dt;
   else if (st.finished) eight.Z += (Z_PLAYER - eight.Z) * Math.min(1, 0.4 * dt);   // drift back to the middle
-  checkLimits();
+  checkLimits(dt);
 
   // ----- constant cruising speed (slower for a moment after a bump) -> depth of the river -> its screen speed -----
-  st.speedK += (1 - st.speedK) * Math.min(1, SPEED_RECOVER_PER_S * dt);
+  // the cap drops on a bump, is held down while scraping, and otherwise climbs back slowly; the speed follows
+  // it down quickly (eased) and up at the cap's slow pace
+  if (st.scraping) st.speedCap = Math.min(st.speedCap, SCRAPE_SPEED);
+  else st.speedCap = Math.min(1, st.speedCap + ACCEL_PER_S * dt);
+  if (st.speedK > st.speedCap) st.speedK = Math.max(st.speedCap, st.speedK - DECEL_PER_S * dt * (0.25 + st.speedK - st.speedCap));
+  else st.speedK = st.speedCap;
   st.bankZ = CRUISE_DEPTH * st.speedK;
   const vBankPx = cmToPx(Math.abs(velocityForDepth(st.bankZ, cfg)), cfg);
   const vBoatWaterPx = vBankPx * (Z_BANK / eight.Z);
@@ -187,22 +198,26 @@ startLoop((dt, t, stats) => {
 
 // ---------- limits: the blades bump the camera's bank or the buoy line ----------
 // Nearest and farthest points of the boat: blade tips across, bow and stern along.
-function checkLimits() {
+function checkLimits(dt) {
   const c = Math.cos(eight.yaw), sn = Math.abs(Math.sin(eight.yaw));
   // blade tips of the end seats (about 4 m from the centre, 3.6 m out) or the bow / stern itself (8.8 m)
-  const reach = Math.max(BLADE_REACH * c + 4 * sn, 8.8 * sn);
+  const reach = BOAT_SCALE * Math.max(BLADE_REACH * c + 4 * sn, 8.8 * sn);
   const zMin = Z_NEAR_LIMIT + reach, zMax = BUOY_LINES[0] - FAR_GAP - reach;
-  let side = 0;
-  if (eight.Z < zMin) { eight.Z = zMin; side = 1; }
-  else if (eight.Z > zMax) { eight.Z = zMax; side = -1; }
-  if (!side || !(st.started && !st.finished)) return;
-  // only heading INTO the limit is a bump; turning away from it just swings the stern clear of it
-  if (side * eight.yaw >= 0) return;
-  st.straightenT = BUMP_STRAIGHTEN_S;
-  if (st.tRace - st.lastBumpT < 1.5) return;             // still in contact from the last bump
-  st.lastBumpT = st.tRace;
+  const nearGap = eight.Z - zMin, farGap = zMax - eight.Z;
+  if (nearGap < 0) eight.Z = zMin; else if (farGap < 0) eight.Z = zMax;
+  const side = nearGap < CONTACT_ZONE ? 1 : farGap < CONTACT_ZONE ? -1 : 0;   // +1 bank, -1 buoys
+  const racing = st.started && !st.finished;
+  // scraping: along a limit and not clearly turning away from it (3°): the boat stays slow
+  st.scraping = racing && side !== 0 && side * eight.yaw < 0.05;
+  if (!side) { st.clearT += dt; return; }
+  if (nearGap > 0 && farGap > 0) return;                 // close, but not touching
+  // touching: a bump if the boat has been clear for a while and is heading INTO the limit
+  // (turning away only swings the stern against it)
+  const fresh = st.clearT > CLEAR_BEFORE_BUMP_S;
+  st.clearT = 0;
+  if (!racing || !fresh || side * eight.yaw >= -0.005) return;
   st.bumps++;
-  st.speedK = Math.min(st.speedK, BUMP_SPEED);
+  st.speedCap = Math.min(st.speedCap, BUMP_SPEED);
   eight.bump(side);
   say(side > 0 ? 'bump_bank' : 'bump_buoys', true);
 }

@@ -20,7 +20,8 @@ export const Z_PLAYER = 12.5, X_PLAYER = 0;     // the eight's centre at the sta
 export const Z_BANK = 21;                       // far waterline (towpath edge)
 export const Z_PANO = 32;                       // the photo's trees and houses (for their scroll speed)
 export const BUOY_LINES = [20];                 // a line of regatta buoys between the eight and the bank
-export const Z_NEAR_LIMIT = 5.2;                // the near blades bump the camera's bank here (just above the frame)
+export const Z_NEAR_LIMIT = 5.6;                // the near blades bump the camera's bank here (nearest / farthest
+                                                // boat distance ≈ 2.1, so its size changes about 2× across the river)
 export const FAR_GAP = 0.5;                     // the far blades bump the buoys this far in front of them
 
 export function resizeCamera(w, h) {

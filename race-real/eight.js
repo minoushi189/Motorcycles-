@@ -14,6 +14,10 @@
 // Everything is projected each frame through P(); scratch values live at module scope (no per-frame allocation).
 import { cam, pxPerM } from './camera.js';
 
+// The whole boat (hull, oars, crew, splashes) is drawn at this scale about its centre, so it fits the frame.
+export const BOAT_SCALE = 0.7;
+const SC = BOAT_SCALE;
+
 let AX0 = 1, AX1 = 0;                              // bow direction in (X, Z): right (and away when yaw > 0)
 let SB0 = 0, SB1 = -1;                             // starboard: towards the camera
 function setAxes(yaw) { AX0 = Math.cos(yaw); AX1 = Math.sin(yaw); SB0 = AX1; SB1 = -AX0; }
@@ -50,10 +54,10 @@ const phaseOf = (seat) => (seat.side > 0 ? B.phaseNear : B.phaseFar);
 // ---------- projection ----------
 let B = null, PX = 0, PY = 0, PZ = 1;
 function P(u, v, h) {
-  const X = B.X + u * AX0 + v * SB0, Z = B.Z + u * AX1 + v * SB1;
-  PZ = Z; PX = B.cx + (cam.F * X) / Z; PY = cam.HOR + (cam.F * (cam.CAM_H - h - B.bob)) / Z;
+  const X = B.X + SC * (u * AX0 + v * SB0), Z = B.Z + SC * (u * AX1 + v * SB1);
+  PZ = Z; PX = B.cx + (cam.F * X) / Z; PY = cam.HOR + (cam.F * (cam.CAM_H - SC * (h + B.bob))) / Z;
 }
-const px = (m) => (m * cam.F) / PZ;           // metres -> px at the last projected point
+const px = (m) => (m * SC * cam.F) / PZ;      // boat metres -> px at the last projected point
 
 // ---------- stroke kinematics ----------
 let PHI = 0, BH = 0, FEATHER = false;
@@ -128,7 +132,7 @@ export function createEight({ Z, X = 0 }) {
       if (seat.side !== side) continue;
       oarGeometry(seat, 0.02);
       P(OG.bu, OG.bv, 0);
-      const s = cam.F / PZ;
+      const s = (SC * cam.F) / PZ;
       for (let k = 0; k < n; k++) {
         const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
         drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
@@ -144,7 +148,7 @@ export function createEight({ Z, X = 0 }) {
       const k = PIN_H / (PIN_H - OG.bh);
       P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
       const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
-      puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = cam.F / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
+      puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = (SC * cam.F) / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
     }
   }
 
@@ -174,7 +178,7 @@ export function createEight({ Z, X = 0 }) {
         boat.phaseNear = p;
       }
       boat.bob = 0.012 * Math.sin(boat.phaseFar * TAU + 0.6);
-      const s0 = pxPerM(boat.Z);
+      const s0 = SC * pxPerM(boat.Z);
       // catch: blades go in -> splash droplets; release: blades leave the water -> puddles that stay put
       if (boat.phaseFar < prevF) catchSplash(-1, 4);
       if (boat.phaseNear < prevN) catchSplash(1, 4);
@@ -198,7 +202,7 @@ export function createEight({ Z, X = 0 }) {
         for (let side = -1; side <= 1; side += 2) {
           P(-HALF_L - 0.2, side * 0.12, 0);
           const o = wakeNext * 6; wakeNext = (wakeNext + 1) % 30;
-          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = cam.F / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
+          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = (SC * cam.F) / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
         }
       }
       for (let o = 0; o < wakes.length; o += 6) {
@@ -217,7 +221,7 @@ export function createEight({ Z, X = 0 }) {
       for (let o = 0; o < drops.length; o += 6) {
         if (!drops[o + 5]) continue;
         ctx.globalAlpha = 0.85 * (1 - drops[o + 4] / 0.45);
-        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * pxPerM(boat.Z)), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * SC * pxPerM(boat.Z)), 0, TAU); ctx.fill();
       }
       ctx.globalAlpha = 1;
     },
@@ -324,7 +328,7 @@ function drawOar(ctx, seat, p) {
 
   if (inWater) {
     // white water where the shaft enters
-    P(tipU, tipV, 0); const s = cam.F / PZ;
+    P(tipU, tipV, 0); const s = (SC * cam.F) / PZ;
     ctx.fillStyle = 'rgba(238,248,255,0.85)';
     ctx.beginPath(); ctx.ellipse(PX, PY, 0.3 * s, 0.06 * s, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(30,60,64,0.6)';
