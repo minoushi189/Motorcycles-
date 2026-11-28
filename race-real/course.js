@@ -53,13 +53,15 @@ export function drawCourseLine(ctx, X, finish, t) {
 // ---------- the course map ----------
 // Course along x (start -> finish, pointing the way the boats go on screen), river across: the far bank at the top,
 // the camera's bank at the bottom. Pink dot = Cambridge (you), dark blue = Oxford.
-const MAP_W = 250, MAP_H = 88, PAD = 22;
-export function drawMap(ctx, w, fwdSign, courseM, camM, oxM, camZ, oxZ) {
-  const x0 = w - MAP_W - 16, y0 = 16;
-  ctx.fillStyle = 'rgba(236,240,243,0.88)';
-  ctx.beginPath(); ctx.roundRect(x0, y0, MAP_W, MAP_H, 10); ctx.fill();
+// With `path` (the finish screen): your path as pink dots and your starting line as a faint dashed line.
+// path = { m: Float32Array (course metres), z: Float32Array (distance from the camera), n, idealZ }
+const PAD = 22;
+const DASH = [6, 5], NO_DASH = [];
+export function drawMap(ctx, x0, y0, mapW, mapH, fwdSign, courseM, camM, oxM, camZ, oxZ, path = null) {
+  ctx.fillStyle = 'rgba(236,240,243,0.9)';
+  ctx.beginPath(); ctx.roundRect(x0, y0, mapW, mapH, 10); ctx.fill();
   // river
-  const rx = x0 + 10, ry = y0 + 17, rw = MAP_W - 20, rh = MAP_H - 42;
+  const rx = x0 + 10, ry = y0 + 17, rw = mapW - 20, rh = mapH - 42;
   ctx.fillStyle = '#9cc3d9'; ctx.fillRect(rx, ry, rw, rh);
   ctx.fillStyle = '#6f9a5c'; ctx.fillRect(rx, ry - 3, rw, 3); ctx.fillRect(rx, ry + rh, rw, 3);
   const mx = (m) => {
@@ -77,12 +79,29 @@ export function drawMap(ctx, w, fwdSign, courseM, camM, oxM, camZ, oxZ) {
   ctx.font = '700 10px system-ui, sans-serif'; ctx.fillStyle = '#2a3238'; ctx.textAlign = 'center';
   ctx.fillText('START', mx(0), y0 + 12);
   ctx.fillText('FINISH', xf, y0 + 12);
+  if (path && path.n > 0) {
+    // your line: straight down the course at the distance you started at
+    const yi = my(path.idealZ);
+    ctx.strokeStyle = 'rgba(90,22,54,0.55)'; ctx.lineWidth = 1.5; ctx.setLineDash(DASH);
+    ctx.beginPath(); ctx.moveTo(mx(0), yi); ctx.lineTo(xf, yi); ctx.stroke();
+    ctx.setLineDash(NO_DASH);
+    // your path: a dot every 3 m
+    ctx.fillStyle = '#d64d8e';
+    for (let i = 0; i < path.n; i += 3) {
+      ctx.beginPath(); ctx.arc(mx(path.m[i]), my(path.z[i]), 2.2, 0, TAU); ctx.fill();
+    }
+  }
   // boats
   dot(ctx, mx(Math.min(oxM, courseM + PAD)), my(oxZ), '#1f3a78', '#ffffff');
   dot(ctx, mx(Math.min(camM, courseM + PAD)), my(camZ), '#f06aa8', '#5a1636');
   ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left';
-  ctx.fillStyle = '#c23d7c'; ctx.fillText('● You', x0 + 12, y0 + MAP_H - 5);
-  ctx.fillStyle = '#1f3a78'; ctx.fillText('● Oxford', x0 + 58, y0 + MAP_H - 5);
+  const ly = y0 + mapH - 5;
+  ctx.fillStyle = '#c23d7c'; ctx.fillText('● You', x0 + 12, ly);
+  ctx.fillStyle = '#1f3a78'; ctx.fillText('● Oxford', x0 + 58, ly);
+  if (path) {
+    ctx.fillStyle = '#c23d7c'; ctx.fillText('•••• your path', x0 + 120, ly);
+    ctx.fillStyle = 'rgba(90,22,54,0.75)'; ctx.fillText('– – your starting line (the one scored)', x0 + 205, ly);
+  }
 }
 function dot(ctx, x, y, fill, edge) {
   ctx.fillStyle = edge; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, TAU); ctx.fill();
