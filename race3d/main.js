@@ -1,17 +1,16 @@
-// Boot: load assets (with progress), build the scene, warm up shaders, then start shared/loop.js.
+// Boot: load map data + assets (with progress), build the scene, warm up shaders, then start shared/loop.js.
 import * as THREE from 'three';
 import { startLoop } from '../shared/loop.js';
 import { loadAssets } from './assets.js';
 import { createView, updateChaseCamera, snapChaseCamera } from './view3d.js';
 import { createLighting } from './lighting.js';
 import { createWater } from './water.js';
-import { createBanks } from './env/banks.js';
-import { createEight } from './props/eight.js';
-import { createHoverboat } from './props/hoverboat.js';
+import { createGround } from './env/ground.js';
+import { buildEight, CAM, OXF } from './props/eight.js';
 import { createRace } from './race.js';
 import { createHud } from './hud.js';
 import { createDebug } from './debug.js';
-import { toWorld, yawAt } from './course.js';
+import { initCourse, toWorld, yawAt, START_S } from './course.js';
 
 const $ = (id) => document.getElementById(id);
 const lbar = $('lbar'), lmsg = $('lmsg');
@@ -19,42 +18,49 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 async function progress(f, msg) { lbar.style.transform = `scaleX(${f})`; if (msg) lmsg.textContent = msg; await nextFrame(); }
 
 async function boot() {
-  await progress(0.02, 'Loading assets…');
-  const assets = await loadAssets((f) => { lbar.style.transform = `scaleX(${0.02 + f * 0.48})`; });
-  if (assets.missing.length) console.info(`race3d: ${assets.missing.length} asset(s) missing, using placeholders:`, assets.missing);
-
-  await progress(0.5, 'Building the river…');
   const { renderer, scene, camera } = createView($('c'));
-  const lighting = createLighting(renderer, scene);
-  const water = createWater(scene, assets.textures, lighting.sunDir);
-  createBanks(scene);
+  await progress(0.02, 'Loading Cambridge…');
+  const assets = await loadAssets(renderer, (f) => { lbar.style.transform = `scaleX(${0.02 + f * 0.5})`; });
+  if (assets.missing.length) console.info(`race3d: ${assets.missing.length} asset file(s) missing, using placeholders:`, assets.missing);
+  initCourse(assets.data);
 
-  await progress(0.7, 'Boating crews…');
-  const eight = createEight(); scene.add(eight.group);
-  const hover = createHoverboat(scene); scene.add(hover.group);
+  await progress(0.55, 'Building the river…');
+  const lighting = createLighting(renderer, scene, assets.hdr);
+  const water = createWater(scene, lighting.sunDir);
+  createGround(scene, assets.data, assets.sets);
+
+  await progress(0.75, 'Boating crews…');
+  const cam = buildEight(CAM); scene.add(cam.group);
+  const oxf = buildEight(OXF); scene.add(oxf.group);
   const race = createRace();
   const hud = createHud();
   const debug = createDebug(renderer);
   const st = race.state;
 
-  const tmp = new THREE.Vector3();
   function place(dt, t) {
-    toWorld(st.s, st.lat, Math.sin(t * 2) * 0.04, eight.group.position);
-    eight.group.rotation.set(0, yawAt(st.s), Math.sin(t * 1.3) * 0.01);
-    eight.animate(st.phase);
-    toWorld(st.ox.s, st.ox.lat, 0, tmp);
-    hover.group.position.x = tmp.x; hover.group.position.z = tmp.z;
-    hover.group.rotation.y = yawAt(st.ox.s);
-    hover.animate(dt, t, st.ox.running);
-    updateChaseCamera(camera, dt, t, st.s, st.lat);
-    lighting.sky.position.copy(camera.position);
-    lighting.update(eight.group.position);
+    const s = START_S + st.s, so = START_S + st.ox.s;
+    toWorld(s, st.lat, Math.sin(t * 2) * 0.03, cam.group.position);
+    cam.group.rotation.set(0, yawAt(s), Math.sin(t * 1.3) * 0.008);
+    cam.animate(st.phase);
+    toWorld(so, st.ox.lat, Math.sin(t * 2 + 1) * 0.03, oxf.group.position);
+    oxf.group.rotation.set(0, yawAt(so), 0);
+    oxf.animate(st.ox.phase);
+    updateChaseCamera(camera, dt, t, s, st.lat);
+    lighting.update(cam.group.position, camera);
     water.update(dt, camera);
   }
 
-  await progress(0.85, 'Warming up shaders…');
+  // ?exp=… switches features off for performance experiments (debug only).
+  const exp = new URLSearchParams(location.search).get('exp') || '';
+  if (exp.includes('noreflect')) water.mesh.onBeforeRender = () => {};
+  if (exp.includes('nowater')) water.mesh.visible = false;
+  if (exp.includes('noshadow')) renderer.shadowMap.enabled = false;
+  if (exp.includes('nobg')) scene.background = null;
+  if (exp.includes('noground')) scene.traverse((o) => { if (o.isMesh && o.renderOrder <= -8 && o.renderOrder >= -10) o.visible = false; });
+
+  await progress(0.88, 'Warming up shaders…');
   place(0, 0);
-  // Compile every shader now, including objects that start hidden (smoke, effects), so nothing compiles mid-race.
+  // Compile every shader now, including objects that start hidden, so nothing compiles mid-race.
   const hidden = [];
   scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
   renderer.compile(scene, camera);
@@ -65,16 +71,24 @@ async function boot() {
   addEventListener('keydown', (e) => { if (e.key === 'r' || e.key === 'R') snapChaseCamera(); });
 
   debug.resetWorst();
-  const stats = startLoop((dt, t) => {
+  const stats = startLoop((dt) => {
     race.update(dt);
     place(dt, st.t);
     renderer.info.reset();
+    debug.gpuBegin();
     renderer.render(scene, camera);
+    debug.gpuEnd();
     hud.update(dt, st);
     debug.frame(dt, stats);
   });
   // Read-only hook for headless checks (DevTools protocol): the same numbers as the ?debug overlay.
-  window.__race3d = { snapshot: () => ({ ...debug.snapshot(stats), raceT: +st.t.toFixed(1), s: Math.round(st.s) }) };
+  window.__race3d = {
+    snapshot: () => ({ ...debug.snapshot(stats), raceT: +st.t.toFixed(1), s: Math.round(st.s) }),
+    // Jump along the course (for screenshots of a given landmark): ?at=<metres from start>.
+    jump: (m) => { st.s = m; st.ox.s = m + 12; snapChaseCamera(); },
+  };
+  const at = new URLSearchParams(location.search).get('at');
+  if (at) window.__race3d.jump(+at);
 }
 
 boot().catch((e) => {

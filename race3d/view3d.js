@@ -2,16 +2,18 @@
 // about 4 m up and 15 m back, looking down the course, gentle sway, smoothed follow).
 import * as THREE from 'three';
 import { toWorld } from './course.js';
+import { DEBUG } from './debug.js';
 
 export function createView(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); // budget: pixel ratio capped at 1
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.debug.checkShaderErrors = DEBUG; // driver warnings (e.g. D3D precision notes) only with ?debug
   renderer.info.autoReset = false; // reset once per frame so ?debug counts every pass (shadow, reflection, post)
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 2500);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 3000);
 
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);

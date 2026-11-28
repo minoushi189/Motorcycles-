@@ -1,0 +1,155 @@
+[
+ {
+  "id": "leafy_grass",
+  "name": "Leafy Grass",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "url": "https://polyhaven.com/a/leafy_grass",
+  "licence": "CC0",
+  "use": "lawns (autumn leaves)"
+ },
+ {
+  "id": "grass_ground",
+  "name": "Grass Ground",
+  "authors": [
+   "Charlotte Baglioni"
+  ],
+  "url": "https://polyhaven.com/a/grass_ground",
+  "licence": "CC0",
+  "use": "meadows / commons"
+ },
+ {
+  "id": "gravel_floor",
+  "name": "Gravel Floor",
+  "authors": [
+   "Jenelle van Heerden",
+   "Matterfield"
+  ],
+  "url": "https://polyhaven.com/a/gravel_floor",
+  "licence": "CC0",
+  "use": "paths"
+ },
+ {
+  "id": "cobblestone_floor_08",
+  "name": "Cobblestone Floor 08",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/cobblestone_floor_08",
+  "licence": "CC0",
+  "use": "lanes"
+ },
+ {
+  "id": "asphalt_02",
+  "name": "Asphalt 02",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/asphalt_02",
+  "licence": "CC0",
+  "use": "roads"
+ },
+ {
+  "id": "mossy_stone_wall",
+  "name": "Mossy Stone Wall",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "url": "https://polyhaven.com/a/mossy_stone_wall",
+  "licence": "CC0",
+  "use": "riverbank walls"
+ },
+ {
+  "id": "brown_mud_leaves_01",
+  "name": "Brown Mud Leaves 01",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/brown_mud_leaves_01",
+  "licence": "CC0",
+  "use": "natural riverbank"
+ },
+ {
+  "id": "medieval_blocks_03",
+  "name": "Medieval Blocks 03",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/medieval_blocks_03",
+  "licence": "CC0",
+  "use": "college limestone"
+ },
+ {
+  "id": "brick_wall_02",
+  "name": "Brick Wall 02",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "url": "https://polyhaven.com/a/brick_wall_02",
+  "licence": "CC0",
+  "use": "houses (Cambridge brick)"
+ },
+ {
+  "id": "medieval_red_brick",
+  "name": "Medieval Red Brick",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/medieval_red_brick",
+  "licence": "CC0",
+  "use": "boathouses"
+ },
+ {
+  "id": "grey_roof_tiles",
+  "name": "Grey Roof Tiles",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "url": "https://polyhaven.com/a/grey_roof_tiles",
+  "licence": "CC0",
+  "use": "slate roofs"
+ },
+ {
+  "id": "bark_willow",
+  "name": "Bark Willow",
+  "authors": [
+   "Dario Barresi",
+   "Dimitrios Savva"
+  ],
+  "url": "https://polyhaven.com/a/bark_willow",
+  "licence": "CC0",
+  "use": "willow bark"
+ },
+ {
+  "id": "bark_platanus",
+  "name": "Bark Platanus",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "url": "https://polyhaven.com/a/bark_platanus",
+  "licence": "CC0",
+  "use": "plane / lime bark"
+ },
+ {
+  "id": "oak_wood_planks",
+  "name": "Oak Wood Planks",
+  "authors": [
+   "Dimitrios Savva"
+  ],
+  "url": "https://polyhaven.com/a/oak_wood_planks",
+  "licence": "CC0",
+  "use": "punts, Mathematical Bridge"
+ },
+ {
+  "id": "autumn_field_puresky",
+  "name": "Autumn Field (Pure Sky)",
+  "authors": [
+   "Jarod Guest",
+   "Sergej Majboroda"
+  ],
+  "url": "https://polyhaven.com/a/autumn_field_puresky",
+  "licence": "CC0",
+  "use": "autumn sky (default)"
+ }
+]

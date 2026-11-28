@@ -1,11 +1,16 @@
-// Race logic, ported from the approved race3d/index.html (no swans: docs/3d-overrides.md).
-// Positions are in course coordinates (s metres along the course, lat metres sideways). No per-frame allocation.
-import { COURSE, RIVER_HALF } from './course.js';
+// Race logic. Positions: st.s = metres raced from the start line; the river position is START_S + st.s.
+// lat = metres from the real centreline, clamped to the real banks (hull clearance). No per-frame allocation.
+import { COURSE, START_S, bankLeft, bankRight } from './course.js';
 import { subscribe } from '../shared/channel.js';
 
-const OAR_REACH = 4.2;                       // blade tip + margin from the hull centreline
-export const LAT_MAX = RIVER_HALF - OAR_REACH;
-const OX_LAT = -5.2, PLAYER_LAT0 = 2.5;
+const HULL_CLEAR = 2.2;                      // keep the hull this far from the bank (oars may brush it, as on the Cam)
+const OX_LANE = -0.42, PLAYER_LANE = 0.32;   // fraction of the bank distance (Oxford left, Cambridge right)
+export const laneLimits = (s, out) => {
+  out.min = -Math.max(0.5, bankLeft(START_S + s) - HULL_CLEAR);
+  out.max = Math.max(0.5, bankRight(START_S + s) - HULL_CLEAR);
+  return out;
+};
+const lim = { min: 0, max: 0 };
 const SPM_WINDOW = 10, SPM_SLOTS = 64;
 
 const coxLines = {
@@ -22,8 +27,8 @@ const pick = (k) => { const a = coxLines[k]; return a[Math.floor(Math.random() *
 
 export function createRace() {
   const st = {
-    t: 0, s: 0, lat: PLAYER_LAT0, v: 0, power: 0, phase: 0,
-    ox: { s: 0, lat: OX_LAT, v: 0, running: true, timer: 10 },
+    t: 0, s: 0, lat: 0, v: 0, power: 0, phase: 0,
+    ox: { s: 0, lat: 0, v: 0, running: true, timer: 10, phase: 0.3 },
     leader: 'level', done: false, winner: '', coxText: '', coxChanged: true, umpText: '', lastSay: -10,
     auto: true, autoNext: 0, strokes: new Float64Array(SPM_SLOTS), strokeHead: 0, spm: 0,
   };
@@ -39,8 +44,8 @@ export function createRace() {
     st.strokes[st.strokeHead] = st.t; st.strokeHead = (st.strokeHead + 1) % SPM_SLOTS;
   }
   function reset() {
-    st.t = 0; st.s = 0; st.lat = PLAYER_LAT0; st.v = 0; st.power = 0; st.phase = 0;
-    st.ox.s = 0; st.ox.lat = OX_LAT; st.ox.v = 0; st.ox.running = true; st.ox.timer = 10;
+    st.t = 0; st.s = 0; st.lat = bankRight(START_S) * PLAYER_LANE; st.v = 0; st.power = 0; st.phase = 0;
+    st.ox.s = 0; st.ox.lat = -bankLeft(START_S) * Math.abs(OX_LANE); st.ox.v = 0; st.ox.running = true; st.ox.timer = 10;
     st.leader = 'level'; st.done = false; st.winner = ''; st.autoNext = 0; st.strokes.fill(-1e9); st.spm = 0;
     st.lastSay = -10; say('start', true);
   }
@@ -69,7 +74,8 @@ export function createRace() {
     st.s += st.v * dt;
     if (keys.left) st.lat -= 6 * dt;
     if (keys.right) st.lat += 6 * dt;
-    st.lat = Math.max(-LAT_MAX, Math.min(LAT_MAX, st.lat));
+    laneLimits(st.s, lim);
+    st.lat = Math.max(lim.min, Math.min(lim.max, st.lat));
     st.phase += dt * (0.6 + st.power * 1.1); // strokes per second
 
     // Stroke rate over the last 10 s.
@@ -84,6 +90,10 @@ export function createRace() {
     const oxTarget = st.done ? 0 : (o.running ? 7.2 : 0);
     o.v += (oxTarget - o.v) * Math.min(1, dt * (o.running ? 0.6 : 1.5));
     o.s += o.v * dt;
+    o.phase += dt * (o.running ? 1.4 : 0.2);
+    // Oxford holds its line: a fixed share of the left bank distance, eased so bridges don't jerk it.
+    const want = -bankLeft(START_S + o.s) * Math.abs(OX_LANE);
+    o.lat += (want - o.lat) * Math.min(1, dt * 0.8);
 
     // Leader + finish.
     const lead = st.s > o.s + 2 ? 'cam' : st.s < o.s - 2 ? 'ox' : 'level';

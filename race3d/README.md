@@ -21,8 +21,19 @@ Run `python3 -m http.server 8000` in the repo root and open http://localhost:800
   Headless Chrome check (1600×900, this laptop): 60 fps, 0 slow frames, worst frame 21.7 ms over 25 s,
   69 draw calls (93 with breakdown smoke), 139k triangles, only same-origin requests, no console errors.
 
+## Rebuild: realistic Cambridge (stages)
+- **Stage 1: map data and river.** OpenStreetMap downloaded once (`tools/fetch_osm.sh`, Overpass, ODbL) and
+  projected to metres by `tools/build_osm.py` into `race3d/data/cambridge.json` (1.0 MB): the real River Cam
+  centreline from Silver Street to the Midsummer Common boathouses (2684 m; race 26 m → 2450 m), real bank
+  distances every 2 m, 13 water polygons, 28 real bank lines, 2440 buildings, 412 green spaces, 2542 roads/paths,
+  954 trees, landmark positions. The river is cut out of the ground with a stencil mask of the OSM water polygons;
+  lawns/meadows/woods/roads are merged per material; mossy stone walls follow the real bank lines. Boats steer
+  inside the real banks. Autumn HDRI (Poly Haven, CC0) for sky, light and haze; AgX tone mapping. Water patched
+  (at runtime, vendored file untouched) to murky green-brown with limited reflection. CC0 Poly Haven textures
+  fetched by `tools/fetch_polyhaven.py`, stored as WebP (17 MB incl. HDRI). `?debug` now shows GPU frame time
+  (WebGL timer query); `?exp=noreflect,noshadow,nobg,noground,nowater` switch features off for profiling;
+  `?at=<m>` jumps along the course.
+
 ## Missing assets
-Nothing has been downloaded into `assets/_incoming/` yet, so every manifest asset is missing; each uses a placeholder.
-- `assets/textures/water/waternormals.jpg`: not in the npm package (normal map generated in code instead).
-- `assets/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr` (daylight, the default `SKY`): Sky.js daylight used instead.
-- `assets/hdri/venice_sunset_2k.hdr` (golden hour): Sky.js used instead.
+- Water normal map: generated in code (the three.js `waternormals.jpg` from a teammate has unclear authorship).
+- Teammate assets not used (licence): Park2 cube map (Humus, custom non-CC licence), waternormals.jpg (unknown).
