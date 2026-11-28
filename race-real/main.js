@@ -59,7 +59,7 @@ const st = {
   ready: false, error: '', started: false, finished: false,
   tRace: 0, speedK: 1, speedCap: 1, scraping: false, bankZ: CRUISE_DEPTH, metres: 0, gullTimer: 5,
   bumps: 0, clearT: 9, driftT: 0, lastDriftLine: -99,
-  subtitle: '', subtitleT: 0, introA: 1,
+  subtitle: '', subtitleT: 0, introA: 1, tagA: 1, tagW: 0,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
 };
@@ -192,6 +192,7 @@ startLoop((dt, t, stats) => {
   ctx.restore();
   ctx.drawImage(vignette, 0, 0, w, h);
 
+  drawTag(ctx, w, fwdSign, dt);
   drawText(ctx, w, h, dt, stats);
   publishState(w, fwdSign, dt);
 });
@@ -226,6 +227,31 @@ function checkLimits(dt) {
 function panel(ctx, x, y, w, h, light = false) {
   ctx.fillStyle = light ? 'rgba(10,14,16,0.45)' : 'rgba(10,14,16,0.6)';
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
+}
+
+// ---------- tag over the crew: "You control the pink rowers" ----------
+// Shown before the start and for the first TAG_S of the race (and whenever the HUD is on), then it fades: static
+// text on the screen competes with the depth.
+const TAG_S = 10, TAG_TEXT = 'You control the pink rowers';
+function drawTag(ctx, w, fwdSign, dt) {
+  const show = !st.started || (!st.finished && st.tRace < TAG_S) || st.hud;
+  st.tagA = show ? Math.min(1, st.tagA + dt * 2) : Math.max(0, st.tagA - dt * 1.2);
+  if (st.tagA < 0.01) return;
+  ctx.font = '700 17px system-ui, sans-serif';
+  if (!st.tagW) st.tagW = ctx.measureText(TAG_TEXT).width;
+  const x = fwdSign < 0 ? w - eight.tagX : eight.tagX;   // the world is mirrored; the text is not
+  const bw = st.tagW + 46, bh = 34, bx = x - bw / 2, by = Math.max(8, eight.tagY - bh - 22);
+  ctx.globalAlpha = st.tagA;
+  ctx.fillStyle = 'rgba(20,10,16,0.72)';
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 17); ctx.fill();
+  ctx.strokeStyle = '#f28dbd'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#f28dbd';                                 // pointer down to the crew
+  ctx.beginPath(); ctx.moveTo(x - 8, by + bh); ctx.lineTo(x + 8, by + bh); ctx.lineTo(x, by + bh + 10); ctx.fill();
+  ctx.beginPath(); ctx.arc(bx + 17, by + bh / 2, 5, 0, Math.PI * 2); ctx.fill();   // pink dot
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(TAG_TEXT, x + 8, by + bh / 2 + 1);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.globalAlpha = 1;
 }
 
 function drawText(ctx, w, h, dt, stats) {

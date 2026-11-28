@@ -32,8 +32,11 @@ const THIGH = 0.5, SHIN = 0.5, UPPER = 0.34, FORE = 0.34, TORSO = 0.56;
 const SKINS = [['#c98f6b', '#efc3a1'], ['#b98160', '#e5b493'], ['#94624a', '#c99272'], ['#6b4532', '#9a6a50'],
   ['#c88c66', '#f0c09c'], ['#ad7656', '#dcaa86'], ['#d29a78', '#f6cdb0'], ['#7d5440', '#ab7a5e']];
 const HAIRS = ['#c99a55', '#3b2a1c', '#7a5230', '#161212', '#b97f44', '#2e2117', '#a07040', '#1c1612'];
-const KIT = ['#3c7199', '#79aed3'];            // Cambridge-blue unisuit [shadow, light]
+const KIT = ['#3c7199', '#79aed3'];            // Cambridge-blue unisuit [shadow, light]: the far side
 const KIT_DARK = '#28506c';
+const PINK = ['#c23d7c', '#f28dbd'];           // the near side, the rowers YOU control
+const PINK_DARK = '#86264f';
+const KIT_SHADE = [KIT_DARK, KIT[0]], PINK_SHADE = [PINK_DARK, PINK[0]];   // far leg (pre-made: no allocation)
 const LIGHT_X = -0.6, LIGHT_Y = -0.8;          // light from the upper left of the screen
 
 const ease = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -153,7 +156,7 @@ export function createEight({ Z, X = 0 }) {
   }
 
   const boat = {
-    Z, X, cx: 0, yaw: 0, phaseNear: 0.5, phaseFar: 0.5, bob: 0, t: 0,
+    Z, X, cx: 0, yaw: 0, tagX: 0, tagY: 0, phaseNear: 0.5, phaseFar: 0.5, bob: 0, t: 0,
     nearAuto: true,      // before the race: the near side rows in time with the far side
     nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
     pending: 0,          // a stroke asked for that has not reached the catch yet
@@ -216,6 +219,7 @@ export function createEight({ Z, X = 0 }) {
       B = boat; setAxes(boat.yaw);
       drawWater(ctx, puddles, wakes, refl, waterN, waterF);
       drawEight(ctx, sheerN, sheerF, midN, waterN);
+      P(0, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the middle of the crew, for main.js's tag
       // splash droplets on top
       ctx.fillStyle = '#eef7ff';
       for (let o = 0; o < drops.length; o += 6) {
@@ -367,6 +371,7 @@ function drawOar(ctx, seat, p) {
 
 function drawRower(ctx, seat, p) {
   const sl = slide(p), skin = seat.skin;
+  const kit = seat.side > 0 ? PINK : KIT;
   const lean = ((24 * Math.PI) / 180) * (1 - sl) - ((20 * Math.PI) / 180) * sl;
   const ankleU = seat.u - 0.22, ankleH = 0.16;
   const hipU = seat.u + 0.15 + 0.62 * sl, hipH = 0.30;
@@ -387,7 +392,7 @@ function drawRower(ctx, seat, p) {
     const cols = leg < 0 ? [skin[0], skin[0]] : skin;
     limb(ctx, kx, ky, ax, ay, wK, wA, cols);                                   // shin
     limb(ctx, hx, hy, kx, ky, wT, wK, cols);                                   // thigh
-    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? [KIT_DARK, KIT[0]] : KIT);
+    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? (seat.side > 0 ? PINK_SHADE : KIT_SHADE) : kit);
     // sock and shoe at the foot stretcher
     ctx.fillStyle = '#f4f4f2'; capsule(ctx, ax + (kx - ax) * 0.12, ay + (ky - ay) * 0.12, ax, ay, wA * 0.55, wA * 0.55);
     P(ankleU - 0.16, v, ankleH - 0.06);
@@ -401,11 +406,11 @@ function drawRower(ctx, seat, p) {
       // torso: unisuit, slightly wider at the chest
       P(hipU, 0, hipH); const hx = PX, hy = PY; const wH = px(0.27);
       P(shU, 0, shH); const sx = PX, sy = PY; const wS = px(0.31);
-      limb(ctx, hx, hy, sx, sy, wH, wS, KIT);
+      limb(ctx, hx, hy, sx, sy, wH, wS, kit);
       // chest: a second, shorter mass high on the front of the torso (towards the stern)
       P(hipU - 0.06, 0, hipH + 0.22); const c0x = PX, c0y = PY;
       P(shU - 0.07 * Math.cos(lean), 0, shH - 0.05); const c1x = PX, c1y = PY;
-      limb(ctx, c0x, c0y, c1x, c1y, px(0.2), px(0.24), KIT);
+      limb(ctx, c0x, c0y, c1x, c1y, px(0.2), px(0.24), kit);
       // white side panel
       ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, px(0.03));
       ctx.beginPath(); ctx.moveTo(hx + (sx - hx) * 0.15, hy + (sy - hy) * 0.15); ctx.lineTo(hx + (sx - hx) * 0.85, hy + (sy - hy) * 0.85); ctx.stroke();
@@ -427,9 +432,9 @@ function drawRower(ctx, seat, p) {
     ctx.fillStyle = skin[pass]; ctx.beginPath(); ctx.arc(wx, wy, Math.max(1, px(0.045)), 0, TAU); ctx.fill();
     if (pass === 0) {
       // sleeve of the unisuit over the far shoulder
-      ctx.fillStyle = KIT[0]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
+      ctx.fillStyle = kit[0]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
     } else {
-      ctx.fillStyle = KIT[1]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
+      ctx.fillStyle = kit[1]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
     }
   }
 }
