@@ -6,9 +6,14 @@
   "hazard_near": ["Swan, right in front of you! Change your depth!"],
   "oxford_down": ["Oxford's hoverboat has crashed again. GO GO GO!"],
   "oxford_restart": ["They're rebooting. Three… two…"],
-  "overtake_us": ["We're ahead! Oxford, eat our wake!"],
-  "overtake_them": ["Oxford are past us. Unacceptable."],
+  "overtake_us": ["We're ahead! Oxford, eat our wake!", "Past them! Keep the rhythm!", "Cambridge lead! Don't you dare relax!"],
+  "overtake_them": ["Oxford are past us. Unacceptable.", "Oxford have the lead. Row straight and we'll have it back!", "They're ahead. Stop visiting the banks!"],
   "eye_swap": ["Swap eyes. Watch the whole river turn inside out."],
   "win": ["Cambridge win! Somebody throw me in the river!"],
-  "lose": ["Oxford win. I'm going to need a moment."]
+  "lose": ["Oxford win. I'm going to need a moment."],
+  "bump_bank": ["Blades on the bank! That's a towpath, not a lane!", "Bump! Somebody hand bow side a metronome.", "Again?! The bank is not the finish line!", "Steer, Cambridge! The river is THAT way!"],
+  "bump_buoys": ["You've rowed into the buoys. They were not invited.", "Crash! Even Oxford's hoverboat steers better than that.", "Buoys again! Ease off, near side!", "That buoy has done nothing to deserve this."],
+  "drifting_in": ["Bow side's asleep! We're heading for the towpath!", "You're slower than the far side. Catch them up!", "We're turning in. Pick it up, near side!"],
+  "drifting_out": ["Easy, near side! You're out-rowing the other four!", "Too quick! We're turning into the buoys!", "Calm the rhythm. Match the far side!"],
+  "clash_oxford": ["Shove over, Oxford! This is Cambridge water!", "Move it, dark blue! We're coming through!", "Out of our way, Oxford! Row your own river!"]
 }

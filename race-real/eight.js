@@ -7,13 +7,20 @@
 // two-bone IK), unisuits, necks, ears, sunglasses and caps; catch splashes, puddles, wake and a hull reflection.
 //
 // Boat frame: u along the boat towards the bow, v across towards starboard (the camera side), h up from the water.
-// Camera as pulfrich_canal.py: the boat's centre is X m right of the screen centre, Z m away, bow turned 30° away.
+// Camera as pulfrich_canal.py. The boat's centre is X m right of the screen centre and Z m away; its heading (yaw)
+// is 0 when side-on and + when the bow turns away from the camera. main.js steers yaw and Z.
+// Two stroke cycles: the far (port) side rows on its own; the near (starboard) side takes one stroke per call to
+// stroke() and otherwise waits at frontstops, blades squared just above the water.
 // Everything is projected each frame through P(); scratch values live at module scope (no per-frame allocation).
 import { cam, pxPerM } from './camera.js';
 
-const ANG = (30 * Math.PI) / 180;
-const AX0 = Math.cos(ANG), AX1 = Math.sin(ANG);   // bow direction in (X, Z): right and away
-const SB0 = AX1, SB1 = -AX0;                       // starboard: towards the camera
+// The whole boat (hull, oars, crew, splashes) is drawn at this scale about its centre, so it fits the frame.
+export const BOAT_SCALE = 0.7;
+const SC = BOAT_SCALE;
+
+let AX0 = 1, AX1 = 0;                              // bow direction in (X, Z): right (and away when yaw > 0)
+let SB0 = 0, SB1 = -1;                             // starboard: towards the camera
+function setAxes(yaw) { AX0 = Math.cos(yaw); AX1 = Math.sin(yaw); SB0 = AX1; SB1 = -AX0; }
 const HALF_L = 8.8, GUN_H = 0.24;
 const INBOARD = 1.12, OUTBOARD = 2.62, PIN_V = 0.84, PIN_H = 0.36;
 const DRIVE = 0.36, PHI_C = (52 * Math.PI) / 180, PHI_F = (-38 * Math.PI) / 180;
@@ -25,8 +32,15 @@ const THIGH = 0.5, SHIN = 0.5, UPPER = 0.34, FORE = 0.34, TORSO = 0.56;
 const SKINS = [['#c98f6b', '#efc3a1'], ['#b98160', '#e5b493'], ['#94624a', '#c99272'], ['#6b4532', '#9a6a50'],
   ['#c88c66', '#f0c09c'], ['#ad7656', '#dcaa86'], ['#d29a78', '#f6cdb0'], ['#7d5440', '#ab7a5e']];
 const HAIRS = ['#c99a55', '#3b2a1c', '#7a5230', '#161212', '#b97f44', '#2e2117', '#a07040', '#1c1612'];
-const KIT = ['#3c7199', '#79aed3'];            // Cambridge-blue unisuit [shadow, light]
-const KIT_DARK = '#28506c';
+// Unisuits: [shadow, light] and the far leg's [darker, shadow] (pre-made: no allocation per frame).
+const kitOf = (shadow, light, dark) => ({ c: [shadow, light], shade: [dark, shadow] });
+const CAM_BLUE = kitOf('#3c7199', '#79aed3', '#28506c');   // Cambridge, the far side
+const PINK = kitOf('#c23d7c', '#f28dbd', '#86264f');       // Cambridge, the near side: the rowers YOU control
+const OX_BLUE = kitOf('#1f3a78', '#4467ad', '#13254f');    // Oxford dark blue (lifted a little to show on the water)
+export const CREWS = {
+  cambridge: { near: PINK, far: CAM_BLUE, stripe: '#6fa8cf' },
+  oxford: { near: OX_BLUE, far: OX_BLUE, stripe: '#2c4f9a' },
+};
 const LIGHT_X = -0.6, LIGHT_Y = -0.8;          // light from the upper left of the screen
 
 const ease = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -35,17 +49,22 @@ const SEATS = [];
 for (let i = 1; i <= 8; i++) {
   SEATS.push({ i, u: -5.0 + (8 - i) * 1.3, side: i % 2 === 0 ? -1 : 1, skin: SKINS[i - 1], hair: HAIRS[i - 1], cap: i === 2 || i === 5 || i === 7 });
 }
-const PORT = SEATS.filter((s) => s.side < 0).sort((a, b) => b.u - a.u);   // bow end is farther: draw first
-const STBD = SEATS.filter((s) => s.side > 0).sort((a, b) => b.u - a.u);
-const PEOPLE = [...SEATS].sort((a, b) => b.u - a.u);
+// Draw order, far to near: bow first when the bow is turned away (yaw > 0), stern first when it points at us.
+const PORT_BOW = SEATS.filter((s) => s.side < 0).sort((a, b) => b.u - a.u);
+const STBD_BOW = SEATS.filter((s) => s.side > 0).sort((a, b) => b.u - a.u);
+const PEOPLE_BOW = [...SEATS].sort((a, b) => b.u - a.u);
+const PORT_STERN = [...PORT_BOW].reverse(), STBD_STERN = [...STBD_BOW].reverse(), PEOPLE_STERN = [...PEOPLE_BOW].reverse();
+const WAIT = 0.93;                 // near side waits here between strokes: end of the recovery, blades just clear
+const NEAR_MIN_SPEED = 0.55;       // strokes/s the near side moves at, at least (a drive never looks sluggish)
+const phaseOf = (seat) => (seat.side > 0 ? B.phaseNear : B.phaseFar);
 
 // ---------- projection ----------
 let B = null, PX = 0, PY = 0, PZ = 1;
 function P(u, v, h) {
-  const X = B.X + u * AX0 + v * SB0, Z = B.Z + u * AX1 + v * SB1;
-  PZ = Z; PX = B.cx + (cam.F * X) / Z; PY = cam.HOR + (cam.F * (cam.CAM_H - h - B.bob)) / Z;
+  const X = B.X + SC * (u * AX0 + v * SB0), Z = B.Z + SC * (u * AX1 + v * SB1);
+  PZ = Z; PX = B.cx + (cam.F * X) / Z; PY = cam.HOR + (cam.F * (cam.CAM_H - SC * (h + B.bob))) / Z;
 }
-const px = (m) => (m * cam.F) / PZ;           // metres -> px at the last projected point
+const px = (m) => (m * SC * cam.F) / PZ;      // boat metres -> px at the last projected point
 
 // ---------- stroke kinematics ----------
 let PHI = 0, BH = 0, FEATHER = false;
@@ -106,7 +125,7 @@ function ik2(au, ah, bu, bh, l1, l2, sign) {
 }
 
 // ---------- the boat object ----------
-export function createEight({ Z, X = 0 }) {
+export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const sheerN = new Float32Array(N_HULL * 2), sheerF = new Float32Array(N_HULL * 2);
   const midN = new Float32Array(N_HULL * 2), waterN = new Float32Array(N_HULL * 2), waterF = new Float32Array(N_HULL * 2);
   const refl = new Float32Array(N_HULL * 2);
@@ -115,40 +134,64 @@ export function createEight({ Z, X = 0 }) {
   const drops = new Float32Array(96 * 6); let dropNext = 0;     // x, y, vx, vy, age, alive
   let wakeTimer = 0;
 
+  function catchSplash(side, n) {
+    for (const seat of SEATS) {
+      if (seat.side !== side) continue;
+      oarGeometry(seat, 0.02);
+      P(OG.bu, OG.bv, 0);
+      const s = (SC * cam.F) / PZ;
+      for (let k = 0; k < n; k++) {
+        const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
+        drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
+        drops[o + 2] = (Math.random() - 0.3) * 0.8 * s; drops[o + 3] = -(1.2 + Math.random() * 1.3) * s;
+        drops[o + 4] = 0; drops[o + 5] = 1;
+      }
+    }
+  }
+  function releasePuddles(side) {
+    for (const seat of SEATS) {
+      if (seat.side !== side) continue;
+      oarGeometry(seat, DRIVE - 1e-4);
+      const k = PIN_H / (PIN_H - OG.bh);
+      P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
+      const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
+      puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = (SC * cam.F) / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
+    }
+  }
+
   const boat = {
-    Z, X, cx: 0, phase: 0.5, bob: 0, t: 0,
-    update(dt, strokeRate, vWaterPx) {
-      // strokeRate in strokes/s; vWaterPx = screen speed of still water at the boat's distance (px/s, backward)
+    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
+    speedK: 1,           // 0 = still in the water (no wake or bow wave), 1 = cruising
+    nearAuto: true,      // before the race: the near side rows in time with the far side
+    nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
+    pending: 0,          // a stroke asked for that has not reached the catch yet
+    stroke() { boat.pending = 1; },
+    // Splash along one side (+1 near, -1 far) when the blades hit the bank or the buoys.
+    bump(side) { B = boat; setAxes(boat.yaw); catchSplash(side, 7); },
+    update(dt, farRate, vWaterPx) {
+      // farRate in strokes/s; vWaterPx = screen speed of still water at the boat's distance (px/s, backward)
       boat.t += dt;
-      const prev = boat.phase;
-      boat.phase = (boat.phase + strokeRate * dt) % 1;
-      boat.bob = 0.012 * Math.sin(boat.t * 2 * Math.PI * strokeRate + 0.6);
-      B = boat;
-      const s0 = pxPerM(Z);
-      // catch: blades go in -> splash droplets
-      if (boat.phase < prev) {
-        for (const seat of SEATS) {
-          oarGeometry(seat, 0.02);
-          P(OG.bu, OG.bv, 0);
-          const s = cam.F / PZ;
-          for (let k = 0; k < 4; k++) {
-            const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
-            drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
-            drops[o + 2] = (Math.random() - 0.3) * 0.8 * s; drops[o + 3] = -(1.2 + Math.random() * 1.3) * s;
-            drops[o + 4] = 0; drops[o + 5] = 1;
-          }
-        }
+      B = boat; setAxes(boat.yaw);
+      const prevF = boat.phaseFar, prevN = boat.phaseNear;
+      boat.phaseFar = (boat.phaseFar + farRate * dt) % 1;
+      if (boat.nearAuto) {
+        boat.phaseNear = boat.phaseFar; boat.pending = 0;
+      } else if (boat.phaseNear >= WAIT && boat.phaseNear < WAIT + 1e-6 && !boat.pending) {
+        // waiting at frontstops for your next stroke
+      } else {
+        const speed = Math.max(NEAR_MIN_SPEED, boat.nearRate) * (boat.pending ? 1.35 : 1);
+        let p = boat.phaseNear + speed * dt;
+        if (p >= 1) { p -= 1; boat.pending = 0; }
+        else if (!boat.pending && boat.phaseNear < WAIT && p >= WAIT) p = WAIT;
+        boat.phaseNear = p;
       }
-      // release: blades leave the water -> puddles that stay put in the water
-      if (prev < DRIVE && boat.phase >= DRIVE) {
-        for (const seat of SEATS) {
-          oarGeometry(seat, DRIVE - 1e-4);
-          const k = PIN_H / (PIN_H - OG.bh);
-          P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
-          const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
-          puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = cam.F / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
-        }
-      }
+      boat.bob = 0.012 * Math.sin(boat.phaseFar * TAU + 0.6);
+      const s0 = SC * pxPerM(boat.Z);
+      // catch: blades go in -> splash droplets; release: blades leave the water -> puddles that stay put
+      if (boat.phaseFar < prevF) catchSplash(-1, 4);
+      if (boat.phaseNear < prevN) catchSplash(1, 4);
+      if (prevF < DRIVE && boat.phaseFar >= DRIVE) releasePuddles(-1);
+      if (prevN < DRIVE && boat.phaseNear >= DRIVE) releasePuddles(1);
       for (let o = 0; o < puddles.length; o += 5) {
         if (!puddles[o + 4]) continue;
         puddles[o + 3] += dt;
@@ -162,12 +205,12 @@ export function createEight({ Z, X = 0 }) {
         if (drops[o + 4] > 0.45) drops[o + 5] = 0;
       }
       wakeTimer += dt;
-      if (wakeTimer > 0.18) {
+      if (wakeTimer > 0.18 / Math.max(0.05, boat.speedK) && boat.speedK > 0.1) {
         wakeTimer = 0;
         for (let side = -1; side <= 1; side += 2) {
           P(-HALF_L - 0.2, side * 0.12, 0);
           const o = wakeNext * 6; wakeNext = (wakeNext + 1) % 30;
-          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = cam.F / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
+          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = (SC * cam.F) / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
         }
       }
       for (let o = 0; o < wakes.length; o += 6) {
@@ -178,15 +221,16 @@ export function createEight({ Z, X = 0 }) {
       }
     },
     draw(ctx) {
-      B = boat;
+      B = boat; setAxes(boat.yaw);
       drawWater(ctx, puddles, wakes, refl, waterN, waterF);
       drawEight(ctx, sheerN, sheerF, midN, waterN);
+      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
       // splash droplets on top
       ctx.fillStyle = '#eef7ff';
       for (let o = 0; o < drops.length; o += 6) {
         if (!drops[o + 5]) continue;
         ctx.globalAlpha = 0.85 * (1 - drops[o + 4] / 0.45);
-        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * pxPerM(Z)), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(drops[o], drops[o + 1], Math.max(0.8, 0.018 * SC * pxPerM(boat.Z)), 0, TAU); ctx.fill();
       }
       ctx.globalAlpha = 1;
     },
@@ -246,13 +290,14 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
   ctx.globalAlpha = 0.25; ctx.fillStyle = '#dfe3e2';
   band(ctx, waterN, refl); ctx.fill();
   ctx.globalAlpha = 1;
-  // bow wave
-  ctx.strokeStyle = 'rgba(240,248,255,0.75)';
+  // bow wave (only when moving)
+  ctx.strokeStyle = 'rgba(240,248,255,0.75)'; ctx.globalAlpha = Math.min(1, B.speedK * 1.5);
   for (let side = -1; side <= 1; side += 2) {
     P(HALF_L, 0, 0); const x0 = PX, y0 = PY; const lw = Math.max(1, px(0.035));
     P(HALF_L - 1.4, side * 0.4, 0);
     ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(PX, PY + Math.sin(B.t * 8)); ctx.stroke();
   }
+  ctx.globalAlpha = 1;
 }
 
 function drawOar(ctx, seat, p) {
@@ -293,7 +338,7 @@ function drawOar(ctx, seat, p) {
 
   if (inWater) {
     // white water where the shaft enters
-    P(tipU, tipV, 0); const s = cam.F / PZ;
+    P(tipU, tipV, 0); const s = (SC * cam.F) / PZ;
     ctx.fillStyle = 'rgba(238,248,255,0.85)';
     ctx.beginPath(); ctx.ellipse(PX, PY, 0.3 * s, 0.06 * s, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(30,60,64,0.6)';
@@ -332,6 +377,7 @@ function drawOar(ctx, seat, p) {
 
 function drawRower(ctx, seat, p) {
   const sl = slide(p), skin = seat.skin;
+  const set = seat.side > 0 ? B.crew.near : B.crew.far, kit = set.c;
   const lean = ((24 * Math.PI) / 180) * (1 - sl) - ((20 * Math.PI) / 180) * sl;
   const ankleU = seat.u - 0.22, ankleH = 0.16;
   const hipU = seat.u + 0.15 + 0.62 * sl, hipH = 0.30;
@@ -352,7 +398,7 @@ function drawRower(ctx, seat, p) {
     const cols = leg < 0 ? [skin[0], skin[0]] : skin;
     limb(ctx, kx, ky, ax, ay, wK, wA, cols);                                   // shin
     limb(ctx, hx, hy, kx, ky, wT, wK, cols);                                   // thigh
-    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? [KIT_DARK, KIT[0]] : KIT);
+    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? set.shade : kit);
     // sock and shoe at the foot stretcher
     ctx.fillStyle = '#f4f4f2'; capsule(ctx, ax + (kx - ax) * 0.12, ay + (ky - ay) * 0.12, ax, ay, wA * 0.55, wA * 0.55);
     P(ankleU - 0.16, v, ankleH - 0.06);
@@ -366,11 +412,11 @@ function drawRower(ctx, seat, p) {
       // torso: unisuit, slightly wider at the chest
       P(hipU, 0, hipH); const hx = PX, hy = PY; const wH = px(0.27);
       P(shU, 0, shH); const sx = PX, sy = PY; const wS = px(0.31);
-      limb(ctx, hx, hy, sx, sy, wH, wS, KIT);
+      limb(ctx, hx, hy, sx, sy, wH, wS, kit);
       // chest: a second, shorter mass high on the front of the torso (towards the stern)
       P(hipU - 0.06, 0, hipH + 0.22); const c0x = PX, c0y = PY;
       P(shU - 0.07 * Math.cos(lean), 0, shH - 0.05); const c1x = PX, c1y = PY;
-      limb(ctx, c0x, c0y, c1x, c1y, px(0.2), px(0.24), KIT);
+      limb(ctx, c0x, c0y, c1x, c1y, px(0.2), px(0.24), kit);
       // white side panel
       ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, px(0.03));
       ctx.beginPath(); ctx.moveTo(hx + (sx - hx) * 0.15, hy + (sy - hy) * 0.15); ctx.lineTo(hx + (sx - hx) * 0.85, hy + (sy - hy) * 0.85); ctx.stroke();
@@ -392,9 +438,9 @@ function drawRower(ctx, seat, p) {
     ctx.fillStyle = skin[pass]; ctx.beginPath(); ctx.arc(wx, wy, Math.max(1, px(0.045)), 0, TAU); ctx.fill();
     if (pass === 0) {
       // sleeve of the unisuit over the far shoulder
-      ctx.fillStyle = KIT[0]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
+      ctx.fillStyle = kit[0]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
     } else {
-      ctx.fillStyle = KIT[1]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
+      ctx.fillStyle = kit[1]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
     }
   }
 }
@@ -440,8 +486,8 @@ function drawCox(ctx) {
 }
 
 function drawEight(ctx, sheerN, sheerF, midN, waterN) {
-  const p = B.phase;
-  for (const seat of PORT) drawOar(ctx, seat, p);
+  const bowAway = B.yaw >= 0;
+  for (const seat of bowAway ? PORT_BOW : PORT_STERN) drawOar(ctx, seat, phaseOf(seat));
 
   outline(sheerN, 1, GUN_H); outline(sheerF, -1, GUN_H);
   // carbon cockpit between the gunwales
@@ -460,7 +506,7 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   P(5.3, halfBeam(5.3), GUN_H + 0.01); ctx.beginPath(); ctx.moveTo(PX, PY);
   P(5.7, 0, GUN_H + 0.07); ctx.lineTo(PX, PY); P(5.3, -halfBeam(5.3), GUN_H + 0.01); ctx.lineTo(PX, PY); ctx.stroke();
 
-  for (const seat of PEOPLE) drawRower(ctx, seat, p);
+  for (const seat of bowAway ? PEOPLE_BOW : PEOPLE_STERN) drawRower(ctx, seat, phaseOf(seat));
   drawCox(ctx);
 
   // near topsides: white hull, lighter upper band, shaded lower band, dark waterline
@@ -475,7 +521,7 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   ctx.lineCap = 'butt';
   ctx.strokeStyle = '#3a3f44'; ctx.lineWidth = Math.max(1, px(0.02));
   polyline(ctx, sheerN, 0, N_HULL - 1); ctx.stroke();
-  ctx.strokeStyle = '#6fa8cf'; ctx.lineWidth = Math.max(1, px(0.025));
+  ctx.strokeStyle = B.crew.stripe; ctx.lineWidth = Math.max(1, px(0.025));
   ctx.beginPath();
   for (let i = 3; i < N_HULL - 3; i++) {
     const u = -HALF_L + (i * 2 * HALF_L) / (N_HULL - 1);
@@ -499,5 +545,5 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   P(HALF_L, 0, GUN_H + 0.04);
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(PX, PY, Math.max(1.5, px(0.045)), 0, TAU); ctx.fill();
 
-  for (const seat of STBD) drawOar(ctx, seat, p);
+  for (const seat of bowAway ? STBD_BOW : STBD_STERN) drawOar(ctx, seat, phaseOf(seat));
 }
