@@ -27,9 +27,20 @@ wood for the Mathematical Bridge and punts, grass for lawns. Willows: built in c
 No swans anywhere. Drop the swan from the asset manifest, credits and code.
 
 ## Keep
-The current water look is approved: race3d/index.html already has it. Keep its Water.js settings
-(olive-brown murky water, gentle ripples, sun glints) and race logic, and port them to the
-vendored three.js.
+Keep the original race3d/index.html race logic, ported to the vendored three.js.
+
+## Water (replaces "keep the current water look")
+- Less reflective: murky Cam water, not a mirror. Lower sunColor intensity, raise/darken waterColor so the
+  base colour dominates, and scale down the reflection term in the Water.js fragment shader if needed
+  (keep the MIT header in any modified copy). Small sun glints only.
+- More tiny waves, more turbulent: tile the water normals much finer (raise the `size` uniform), raise
+  distortionScale moderately, speed up the time scroll a little, and add 2 extra small high-frequency
+  Gerstner waves (short wavelength, low amplitude, varied directions) so the surface is choppy and textured
+  right up to the camera. Subtle white flecks on crests are welcome.
+- Lens mode (later): a gentle constant cross-current so the ripple texture drifts slowly SIDEWAYS across the
+  river. Near water moves faster on screen than far water, so the lens turns it into a correct near-to-far
+  depth gradient. Drift speed is one setting, 0 in flat mode.
+- Budget: no new render targets; reflection target stays 512 (256 if frame time rises).
 
 ## Sky
 Default: a daylight CC0 Poly Haven HDRI. Make the HDRI a single setting in assets.js so we can
