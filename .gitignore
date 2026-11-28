@@ -4,3 +4,6 @@ __pycache__/
 .env
 *.log
 assets/_incoming/
+# Rendered demo videos are large (76 MB+): share them outside git
+pulfrich_towpath_v2/*.mp4
+pulfrich_canal/*.mp4

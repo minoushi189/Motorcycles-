@@ -8,6 +8,10 @@ A 3D boat race that costs £1, needs one grey lens, and only works because your 
 
 ## Pages
 - `pendulum/` Milestone 1 demo (works now). `race/` the game (starter works now). `reveal/` second screen (starter works now).
+- `race-real/` realistic race framed like the 30° seagull video: the eight holds still on the screen plane while
+  the photo bank, rippled water, leaves and buoys stream past; rowing harder sinks the river deeper behind you.
+  E switches the lens eye, H shows a small HUD, `?debug` shows fps.
+- `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
 - `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `pi/` fan notes. `shared/` maths and helpers used by everything.
 
 ## Glasses
