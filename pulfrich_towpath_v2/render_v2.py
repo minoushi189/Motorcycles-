@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render_real import load, mips, to_pm, place, caption_img, TEX
+from render_real import load, mips, to_pm, place, caption_img, TEX, WATER_NORMALS
 
 W, H, FPS = 1920, 1080, 60
 DUR = 44.0
@@ -46,7 +46,7 @@ def build_pano():
 class Water:
     """Exact orbit about the pivot for the water plane; two normal-map octaves for choppiness."""
     def __init__(self):
-        nm = load(f"{TEX}/waternormals.jpg")
+        nm = load(WATER_NORMALS)
         self.m = mips(nm, 7)
         ys = np.arange(Y_FB, H) + 0.5
         self.Z = (K / (ys - YH)).astype(np.float32)

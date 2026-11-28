@@ -11,7 +11,10 @@ import math, os, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-TEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+# Textures are shared with the site (race-real/ uses the same files): repo-root assets/.
+ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets")
+TEX = os.path.join(ASSETS, "park2")
+WATER_NORMALS = os.path.join(ASSETS, "textures", "water", "waternormals.jpg")
 W, H, FPS = 1920, 1080, 60
 DUR = 50.0
 YH, K, F = 380.0, 210.0, 1000.0      # horizon row, ground constant, focal length (px)
@@ -186,7 +189,7 @@ class Scene:
     def __init__(self):
         self.P = build_pano()
         self.VP = udot(PANO_Z)
-        water = load(f"{TEX}/waternormals.jpg")
+        water = load(WATER_NORMALS)
         self.water = Plane(water, Y_FB, Y_NB, T=900.0)
         grass = load(f"{TEX}/grasslight-big.jpg") * np.array([0.82, 0.86, 0.72], np.float32)
         self.grass = Plane(grass, Y_NB, H, T=2100.0, vfac=0.6)

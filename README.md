@@ -36,7 +36,7 @@ leaderboard there: GitHub Pages only serves static files.)
   finish screen gives points (0-100) for how straight you held your starting line and maps the path you rowed.
   E switches the lens eye, H shows a small HUD, `?debug` fps.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
-- `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `pi/` fan notes. `shared/` maths and helpers used by everything.
+- `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `shared/` maths and helpers used by everything.
 
 ## Glasses
 Cardboard paddle with smoke-grey plastic (report cover) over ONE eyehole, 1-3 layers. Grey only; red/blue or cinema 3D glasses do not work.

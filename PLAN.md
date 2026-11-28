@@ -21,11 +21,11 @@ race starter (3 test boats at +4 / 0 / −4 cm, Space to row), reveal screen sta
 4. Race flow: start, 60 s, finish line, "swap eyes" moment, results + leaderboard (localStorage, try/catch).
 5. Publish 'race' messages for reveal/; trigger cox events.
 
-## Person C: Input, reveal and show (tracker/, reveal/, cox/, pi/)
+## Person C: Input, reveal and show (tracker/, reveal/, cox/)
 1. **Reveal screen:** polish the split view (flat vs top-down depth), live formula line ("your boat: 46 cm/s sideways → 4 cm in front"), Oxford status.
 2. **Cox:** write 10+ lines per event in cox/lines.json; wire subtitles + voice with B.
 3. **Arm tracker** (Sunday morning): MediaPipe Pose, right wrist vs shoulder, detect strokes, publish 'stroke' {power}. Keep Space fallback.
-4. Paddles for the stage final (30-50), Devpost, backup video. Fan via Pi only if everything else is done (pi/README.md).
+4. Paddles for the stage final (30-50), Devpost, backup video.
 
 ## Claude Code prompts (start each session with "Read CLAUDE.md and PLAN.md.")
 - **A1:** "Build calibrate/ as described: bank-card pxPerCm, eye-delay test with a pen tip 5 cm from the screen, filter-eye choice; save via shared/config.js; show the result big."
