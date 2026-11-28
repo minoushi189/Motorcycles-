@@ -31,6 +31,7 @@ import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_OXFORD, Z_BANK, BUOY_LINES, Z_
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters } from './scenery.js';
 import { createEight, BOAT_SCALE, CREWS } from './eight.js';
 import { drawCourseLine, drawMap } from './course.js';
+import { createLeaderboard } from './leaderboard.js';
 import { createGull } from './gull.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -40,11 +41,12 @@ const OX_RATE = 0.53;              // Oxford's stroke rate (32 a minute)
 const START_ACCEL_PER_S = 0.3;     // both crews: from standing still to cruising in about 3 s
 const PADDLE_SPEED = 0.3;          // easy paddling after the finish
 const HALF_LEN = 8.8 * BOAT_SCALE; // m from a boat's centre to its bow
-// Running into Oxford costs nothing: Cambridge shoves Oxford sideways (towards the buoys), and Oxford eases back to
-// its own line once clear. Only when Oxford is already against the buoys does Cambridge stop drifting out.
+// Running into Oxford shoves it sideways (away from Cambridge), and it eases back to its own line once clear. It costs
+// Cambridge a little speed while in contact (CLASH_SPEED: just slower than Oxford), far less than hitting a bank.
 const CLASH_GAP = 0.2;             // m kept between Cambridge's far blades and Oxford's near blades
 const PUSH_PER_S = 2.5;            // m/s at most that a boat is moved by a shove (never a jump)
 const OX_RETURN_PER_S = 0.25;      // Oxford eases back to its line
+const CLASH_SPEED = 0.85;          // Cambridge's speed factor while touching Oxford: 3.8 m/s, Oxford rows 4.0
 const FAR_RATE = 0.5;              // far side: strokes/s (30 a minute)
 const MAX_YAW = (30 * Math.PI) / 180;
 const FULL_LOCK_RATE = 0.2;        // strokes/s faster or slower than the far side that gives the full 30°
@@ -96,12 +98,23 @@ const st = {
   ready: false, error: '', started: false, finished: false,
   tRace: 0, speedK: 0, speedCap: 0, launching: false, scraping: false, bankZ: 0, gullTimer: 5,
   camM: 0, oxM: 0, oxK: 0, oxFinishT: -1, camFinishT: -1, oxMAtFinish: 0, leader: 0, oxVisible: false, vis: 1,
-  bumps: 0, clearT: 9, lastShoveT: -99, nextSampleM: 0, points: -1, driftT: 0, lastDriftLine: -99,
+  bumps: 0, clearT: 9, lastShoveT: -99, nextSampleM: 0, points: -1, won: false, driftT: 0, lastDriftLine: -99,
   subtitle: '', subtitleT: 0, introA: 1, tagA: 1, tagW: 0, oxTagW: 0,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
 };
 let builtW = 0, builtH = 0, vignette = null;
+
+// After the race: Next -> photo (optional) + name -> leaderboard (saved by race-real/server.py to a local CSV)
+const board = createLeaderboard({ onRowAgain: () => resetRace() });
+const nextBtn = { x: 0, y: 0, w: 0, h: 0 };
+const overNext = (e) => st.finished && !board.isOpen && nextBtn.w > 0 &&
+  e.clientX >= nextBtn.x && e.clientX <= nextBtn.x + nextBtn.w && e.clientY >= nextBtn.y && e.clientY <= nextBtn.y + nextBtn.h;
+function openBoard() {
+  if (st.finished && !board.isOpen && st.points >= 0) board.open({ points: st.points, won: st.won });
+}
+view.canvas.addEventListener('click', (e) => { if (overNext(e)) openBoard(); });
+view.canvas.addEventListener('mousemove', (e) => { view.canvas.style.cursor = overNext(e) ? 'pointer' : ''; });
 if (st.debug) window.raceDebug = { st, eight, oxford, strokes, path };   // ?debug: inspect from the console
 
 loadSceneryImages().then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
@@ -115,6 +128,7 @@ function onStroke() {
 
 addEventListener('keydown', (e) => {
   if ((e.key === 'r' || e.key === 'R') && st.finished) resetRace();
+  if ((e.key === 'n' || e.key === 'N' || e.key === 'Enter') && st.finished) openBoard();
   if (e.key === 'h' || e.key === 'H') st.hud = !st.hud;
   if (e.key === 'd' || e.key === 'D') st.debug = !st.debug;
   if ((e.key === 'e' || e.key === 'E') && !st.started) {
@@ -139,6 +153,7 @@ function startRace() {
 }
 // Back to the start line: both crews sit still, bows on the line.
 function resetRace() {
+  board.close(); nextBtn.w = 0;
   st.started = false; st.finished = false; st.subtitle = ''; st.introA = 1; cox?.reset();
   st.camM = 0; st.oxM = 0; st.oxK = 0; st.speedK = 0; st.speedCap = 0; st.oxFinishT = -1; st.camFinishT = -1;
   eight.Z = Z_PLAYER; eight.yaw = 0; eight.phaseNear = eight.phaseFar = 0.93;
@@ -147,6 +162,7 @@ function resetRace() {
 }
 function finishRace() {
   st.finished = true; st.camFinishT = st.tRace; st.oxMAtFinish = st.oxM;
+  st.won = st.oxFinishT < 0;
   let sq = 0;
   for (let i = 0; i < path.n; i++) { const e = path.z[i] - path.idealZ; sq += e * e; }
   const rms = path.n ? Math.sqrt(sq / path.n) : 0;
@@ -325,6 +341,7 @@ function shoveOxford(dt, reach) {
     oxford.Z = target;
     const left = overlap - moved;
     if (left > 1e-4) eight.Z -= dir * Math.min(left, PUSH_PER_S * dt);
+    if (st.started && !st.finished) st.speedCap = Math.min(st.speedCap, CLASH_SPEED);   // small penalty, no bump
     if (st.started && !st.finished && st.tRace - st.lastShoveT > 8) { st.lastShoveT = st.tRace; say('clash_oxford'); }
     return;
   }
@@ -429,22 +446,31 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
   if (st.subtitleT > 0) st.subtitleT -= dt;
 
   if (st.finished) {
-    // result, points and the course map with your path
-    const pw = Math.min(720, w - 32), px0 = w / 2 - pw / 2, py = Math.max(12, h * 0.08);
+    // result, a word from the coach, points, the course map with your path, and Next (-> leaderboard)
+    const pw = Math.min(720, w - 32), px0 = w / 2 - pw / 2, py = Math.max(12, h * 0.07);
     ctx.textAlign = 'center';
-    panel(ctx, px0, py, pw, 384);
+    panel(ctx, px0, py, pw, 456);
     ctx.fillStyle = '#ffffff'; ctx.font = '800 44px system-ui, sans-serif';
-    const won = st.oxFinishT < 0 || st.oxFinishT > st.camFinishT;
+    const won = st.won;
     const margin = won ? `by ${(COURSE_M - st.oxMAtFinish).toFixed(0)} m` : `by ${(st.camFinishT - st.oxFinishT).toFixed(1)} s`;
     ctx.fillText(`${won ? 'Cambridge win' : 'Oxford win'} ${margin}`, w / 2, py + 54);
+    ctx.fillStyle = '#ffe2a6'; ctx.font = 'italic 600 20px system-ui, sans-serif';
+    ctx.fillText(won ? 'You should join the team!' : 'You should consider another sport.', w / 2, py + 88);
     ctx.fillStyle = '#f28dbd'; ctx.font = '700 24px system-ui, sans-serif';
-    ctx.fillText(`Points ${st.points} / 100`, w / 2, py + 92);
-    drawMap(ctx, px0 + 20, py + 110, pw - 40, 180, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
+    ctx.fillText(`Points ${st.points} / 100`, w / 2, py + 124);
+    drawMap(ctx, px0 + 20, py + 140, pw - 40, 180, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';
-    ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, py + 324);
+    ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, py + 352);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#c9ccc4';
-    ctx.fillText(`${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  drift ${drift}  ·  R to row again`, w / 2, py + 356);
+    ctx.fillText(`${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  drift ${drift}  ·  R to row again`, w / 2, py + 380);
+    // Next button
+    nextBtn.w = 150; nextBtn.h = 42; nextBtn.x = w / 2 - nextBtn.w / 2; nextBtn.y = py + 398;
+    ctx.fillStyle = '#c23d7c';
+    ctx.beginPath(); ctx.roundRect(nextBtn.x, nextBtn.y, nextBtn.w, nextBtn.h, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillText('Next  →', w / 2, nextBtn.y + nextBtn.h / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
   }
 
