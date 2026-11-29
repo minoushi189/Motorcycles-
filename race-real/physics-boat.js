@@ -39,6 +39,7 @@ export const TUNE = {
   latScale: 2.5 / 5.85,  // race metres per engine metre sideways (2.5 m/s across the river at 90°, at cruise)
   speedTau: 1.6,         // s: averaging of the surge for speedK
   spacePower: 0.7,       // stroke() power that means a normal stroke (engine power 1)
+  nearForce: 1.5,        // your side's blade force x this (1 = the same crew as the far side)
   minSpm: 16, maxSpm: 44,
   paddleSpm: 20, paddlePower: 0.25,
   driftPower: 0.04,      // far-side power change per drift unit (-10..10); negative = stronger far side = towards you
@@ -139,7 +140,7 @@ export function createPhysicsBoat() {
               if (pending) { phase -= 1; pending = false; } else { holding = true; phase = 0; }
             }
           }
-          sim.user.hold = holding; sim.user.phase = phase; sim.user.rate = rateSpm; sim.user.power = power;
+          sim.user.hold = holding; sim.user.phase = phase; sim.user.rate = rateSpm; sim.user.power = power * TUNE.nearForce;
         }
         sim.step();
         // yaw trim (rigging), and the cox's rudder beyond the heading limit: a spring-damper on the yaw rate
