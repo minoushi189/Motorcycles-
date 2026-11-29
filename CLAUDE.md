@@ -118,8 +118,9 @@ Supabase Realtime (shared/stream.js), channel 'rowing-<room>', broadcast event '
   settings:{values, rev}} at 1 Hz.
 - broom camera (role 'phone', tracker/broom-phone.js) → race and pair.html: {type:'broom', t (phone clock, s), st
   ('lost'|'detected'|'clipped'|'predicted'), x, y, bw, bh (tracked box, px), c (YOLO confidence), vx (px/s, + right),
-  W, H (frame px)} every processed frame; heartbeat {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes:0,
-  settings} at 1 Hz.
+  W, H (frame px), rot} every processed frame, all in the frame turned rot degrees clockwise (portrait frames from a
+  sideways phone are turned upright; 90 or 270 picked by YOLO confidence, Rotate button overrides); heartbeat
+  {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes:0, rot, probing, settings} at 1 Hz.
 - race → tracker: {type:'tracker-settings', values, rev} when the race's detector dials are newer than the phone's. 'hello' {role} once a second when a side has nothing to send (phone, race, race-monitor =
   tracker/pair.html).
 
