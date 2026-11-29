@@ -1,14 +1,23 @@
 # Credits
-List every open-source library, model, sound and image used (CamHack rule).
-- Google MediaPipe (tasks-vision, Pose Landmarker): Apache 2.0
+Every open-source library, model and image used (CamHack rule).
 
-## Realistic race (race-real/)
-- Park2 cube map (assets/park2/), used as the far bank, sky and reflections: Emil Persson ("Humus"), CC BY 3.0,
-  via the three.js examples (github.com/mrdoob/three.js, examples/textures/cube/Park2). Attribution required.
-- waternormals.jpg (assets/textures/water/), used for the ripples: from the three.js examples
-  (examples/textures/waternormals.jpg), three.js is MIT. Licence of the texture itself to be confirmed before public use.
-- 3D models of the coxed eight and the rower with its stroke animation (assets/models/eight.glb, rower.glb): made by
-  the team. Rendered with three.js r186 (MIT, vendor/three-r186/): GLTFLoader and SkeletonUtils.
-- Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code by
-  the team (gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
-- Race commentary lines (race-real/commentary.json): written by the team, read by the browser's own speech voice.
+## Libraries
+- three.js r186 (vendor/three-r186/: three.module.js, three.core.js, GLTFLoader, SkeletonUtils, BufferGeometryUtils,
+  LICENSE): MIT, (c) 2010-2026 three.js authors. Renders race-real's 3D boats and rowers.
+- Google MediaPipe tasks-vision 1.2.3 (vendor/mediapipe-tasks-vision-1.2.3/: JS bundle + wasm) and the Pose
+  Landmarker lite model (tracker/models/pose_landmarker_lite.task): Apache 2.0, (c) Google LLC. https://mediapipe.dev
+  Pose tracking for the rowing camera (tracker/).
+- qrcode-generator 2.0.4 (vendor/qrcode-generator-2.0.4/), for the phone pairing QR code: MIT, (c) 2009 Kazuhiko Arase.
+  "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
+## Images (assets/, used by race-real/ and pulfrich_towpath_v2/)
+- Park2 cube map (assets/park2/), the far bank, sky and reflections: Emil Persson ("Humus"), CC BY 3.0, via the
+  three.js examples (github.com/mrdoob/three.js, examples/textures/cube/Park2). Attribution required.
+- waternormals.jpg (assets/textures/water/), the water ripples: from the three.js examples
+  (examples/textures/waternormals.jpg); three.js is MIT. The texture's own licence is not confirmed.
+
+## Made by the team
+- 3D models of the coxed eight and the rower with its stroke animation (assets/models/eight.glb, rower.glb).
+- Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code
+  (race-real/; gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
+- Race commentary lines (race-real/commentary.json), read by the browser's own speech voice.

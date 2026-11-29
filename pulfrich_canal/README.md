@@ -1,4 +1,4 @@
-# Pulfrich canal: generator code and porting notes
+# Pulfrich canal: video renderer
 
 Renders `pulfrich_eight_30deg_seagull_zoom.mp4`: a coxed eight at 30° on a canal, a camera
 travelling with the boat, and a seagull flying toward the viewer. It's designed for a dark
@@ -19,9 +19,8 @@ python pulfrich_canal.py video out.mp4        # full 20 s, 1280x720, 60 fps (abo
 | `canal.py` | Narrowboats, swans, ducks, house rows, the "right eye dark" badge |
 | `scroll_head.py` | Shared constants and 2D tree, bush, lamp, bench and walker drawings (used as sprites) |
 
-This is 2D drawing (pycairo) with hand-rolled perspective projection, not a 3D engine. In a
-game with 3D assets you won't port the drawing code. Port the **camera, motion and timing
-numbers** below, and swap in your models.
+This is 2D drawing (pycairo) with hand-rolled perspective projection. race-real/ reuses its camera, eight, gull,
+leaf and lily-pad designs, redrawn in Canvas 2D.
 
 ## Units and axes
 
@@ -89,32 +88,13 @@ accelerates near the end. With the lens on the right eye, that should pop it out
 ## Known limitation: depth order within the scenery is inverted
 
 Because the camera **travels** with the boat (it doesn't orbit), nearer scenery moves faster on
-screen. I measured it in this setup:
+screen:
 
 | Point | Distance | On-screen speed |
 |---|---|---|
 | Water's edge, left of frame | 17 m | about −450 px/s |
 | Houses, right of frame | 90 m | about −50 px/s |
 
-So the right-eye lens pushes the **near** bank deeper than the far houses. That's inside-out
-compared with what size, haze and overlap say. The boat-in-front-of-background impression still
-works, but the scenery's internal depth fights the other cues. This is the "side-scroller inverts
-depth" trap from your friend's chat.
-
-Options for the game:
-
-1. **Orbit, don't just travel.** Add a slow yaw so the camera circles Oxford's boat at radius R.
-   A still point at distance Z then moves at about f·Ω·(1 − R/Z). Speed rises with distance, so the
-   depth order comes out right. This is what the original Tom Scott video does. The catch: viewers
-   notice the rotation, which is why we dropped it for the video.
-2. **Fake the orbit law without rotating.** Drive each scenery layer's horizontal screen speed from
-   v(z) = −V·(1 − Z_boat/Z), while drawing it at its true size and height. This is what the second
-   video version did. It reads as "rotation" too.
-3. **Flip the direction.** Have scenery move rightward (the boat rows leftward). Near things then
-   come out in front in the correct order, but the boat (zero motion) sinks to the far plane. That's
-   wrong for a race.
-4. **Accept it (current video).** Keep the travelling camera and rely on the strong boat-vs-scenery
-   separation, as the flat-scroll version did. It's simplest, and it was the version you liked most.
-
-For a race where the player's boat must come forward, option 1 or 2 is the physically consistent
-choice. Ease any change in camera rate over several seconds, because it shifts every object's depth at once.
+So the right-eye lens pushes the **near** bank deeper than the far houses, the opposite of what size,
+haze and overlap say. The boat still separates clearly from the background. race-real/ avoids the
+conflict by scrolling all the scenery as one flat layer at a single speed.
