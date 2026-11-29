@@ -65,7 +65,14 @@ objects sit at the screen plane. How to run: README.md.
   broomhead detector (tracker/models/broomhead-320.onnx, exported from the brooomstick branch's
   weights/broomhead_still) runs ON THE PHONE with onnxruntime-web (CPU/wasm by default; WebGPU with &ep=webgpu, which crashed Safari on an iPhone), tracked by
   tracker/broom_track.js (port of broom_track.py; node tracker/test_broom_track.mjs). It streams every frame's box
-  ({type:'broom'}); pair.html draws it live and logs it through server.py for calibration. No strokes from it yet.
+  ({type:'broom'}); pair.html draws it live and logs it through server.py for calibration. tracker/broom-strokes.js
+  turns the track into strokes (the head loops: low drive, lifted recovery; the drive direction is learned from that;
+  a catch = the turning point before a drive; sent ~0.2 s after it with power = pMed (peak speed / vMed)^2) and sends
+  the same {type:'stroke'} as the pose camera (node tracker/test_broom_strokes.mjs). The numbers are in
+  tracker/broom-calibration.js (BROOM), measured on 2026-11-29 in the judging setup and fitted by replaying that
+  session through the physics. The race switches to broom mode while the phone's heartbeat says mode 'broom': the far
+  side at BROOM.farSpm (dial: Far side rate (broom)), the physics' straightSpm and uRef from the calibration, steering x
+  BROOM.steerScale, rate smoothing BROOM.rateKeep (main.js applyBoatSettings); Space keeps the normal tuning.
 - pendulum/: a ball swinging flat left-right looks like it swings in a circle through the lens (arrows: size/speed, H).
 - race/: early prototype: three test boats at +4 / 0 / -4 cm and a player boat whose speed (Space) sets its depth.
   Publishes 'race' for reveal/.
@@ -123,7 +130,9 @@ Supabase Realtime (shared/stream.js), channel 'rowing-<room>', broadcast event '
   ('lost'|'detected'|'clipped'|'predicted'), x, y, bw, bh (tracked box, px), c (YOLO confidence), vx (px/s, + right),
   W, H (frame px), rot} every processed frame, all in the frame turned rot degrees clockwise (portrait frames from a
   sideways phone are turned upright; 90 or 270 picked by YOLO confidence, Rotate button overrides); heartbeat
-  {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes:0, rot, probing, settings} at 1 Hz.
+  {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes, rot, probing, settings} at 1 Hz; and per stroke
+  {type:'stroke', power, rateSpm, t (the catch, phone clock), swing (drive peak, m/s), need:0}, {type:'miss',
+  reason:'slow', swing}.
 - race → tracker: {type:'tracker-settings', values, rev} when the race's detector dials are newer than the phone's. 'hello' {role} once a second when a side has nothing to send (phone, race, race-monitor =
   tracker/pair.html).
 

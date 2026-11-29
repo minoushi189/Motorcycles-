@@ -15,6 +15,9 @@
 //   pb.rateSpm, pb.farSpm, pb.turnResist   inputs read live (your measured rate, the far side's, the hull's grip)
 //   pb.agility                         input read live: the Responsiveness dial, 0 = a real eight .. 1 = TUNE .. 1.5
 //   pb.turnBoost                       input read live: the Angular acceleration dial, x TUNE.steerAcc
+//   pb.straightSpm, pb.uRef            inputs read live: the rate x power that rows straight (steering's zero) and the
+//                                      speed that counts as cruising (speedK 1); TUNE's by default, the broom's own in
+//                                      broom mode (main.js: the broom is rowed at about twice a real eight's rate)
 //
 // Mapping to the race:
 //  - Your side is the engine's player side (y < 0, towards the camera). Each stroke() starts one stroke cycle;
@@ -47,7 +50,7 @@ export const TUNE = {
   speedTau: 1.6,         // s: averaging of the surge for speedK
   spacePower: 0.7,       // stroke() power that means a normal stroke (engine power 1)
   nearForce: 1.5,        // your side's blade force x this (1 = the same crew as the far side)
-  minSpm: 16, maxSpm: 44,
+  minSpm: 16, maxSpm: 120,         // the broom camera's judges row at 40-110 a minute (calibration, 2026-11-29)
   paddleSpm: 20, paddlePower: 0.25,
   driftPower: 0.04,      // far-side power change per drift unit (-10..10); negative = stronger far side = towards you
                          // (drift 5 ≈ rowing 3 a minute off the far side's rate to hold your line)
@@ -122,6 +125,8 @@ export function createPhysicsBoat() {
     turnResist: TUNE.clarkeScale,
     agility: 1,                                             // the Responsiveness dial: 0 = a real eight, 1 = TUNE's gains
     turnBoost: 1,                                           // the Angular acceleration dial: x TUNE.steerAcc
+    straightSpm: TUNE.straightSpm,                          // rate x power (strokes/min, power 1 = normal) that rows straight
+    uRef: TUNE.uRef,                                        // m/s that counts as cruising (speedK 1)
     reset(drift = 0) {
       farPower = 1 - drift * TUNE.driftPower;
       sim = new Simulation({ ...CONFIG, mesh, hydro: { clarkeScale: out.turnResist }, stroke: { ai_rate: out.farSpm, ai_power: farPower } });
@@ -158,7 +163,7 @@ export function createPhysicsBoat() {
       // (above ~23/min more strokes hardly add push), so without this rowing faster barely turns the boat away.
       // The current (drift) moves the balance as it moves the far side's power.
       // Turning away gets TUNE.steerAway x as much: rowing slower already turns the engine's boat towards you.
-      const rel = (out.rateSpm * power) / (TUNE.straightSpm * farPower) - 1;
+      const rel = (out.rateSpm * power) / (out.straightSpm * farPower) - 1;
       const steer = paddling ? 0 : TUNE.steerAcc * Math.max(0, out.turnBoost) * (rel > 0 ? TUNE.steerAway * rel : rel);
       acc += Math.min(dt, 0.1);
       while (acc >= sim.dt) {
@@ -179,8 +184,8 @@ export function createPhysicsBoat() {
         // than a real one; the speed and turn rate it settles at are the same)
         const psi = sim.eul[0], cps = Math.cos(psi), sps = Math.sin(psi);
         const dU = sim.v[0] * cps + sim.v[1] * sps - u0;
-        if (dU > 0 && u0 < TUNE.boostBelow * TUNE.uRef) {   // speeding up while still slow: the start, after a bump
-          const g = Math.min(1, (TUNE.boostBelow * TUNE.uRef - u0) / (0.25 * TUNE.uRef));
+        if (dU > 0 && u0 < TUNE.boostBelow * out.uRef) {    // speeding up while still slow: the start, after a bump
+          const g = Math.min(1, (TUNE.boostBelow * out.uRef - u0) / (0.25 * out.uRef));
           const du = (surgeGain - 1) * g * dU;
           sim.v[0] += du * cps; sim.v[1] += du * sps;
         }
@@ -196,7 +201,7 @@ export function createPhysicsBoat() {
       sim.events.length = 0;
       const psi = sim.eul[0], u = sim.v[0] * Math.cos(psi) + sim.v[1] * Math.sin(psi);
       out.surge = u;
-      out.speedK += (Math.max(0, u) / TUNE.uRef - out.speedK) * Math.min(1, dt / TUNE.speedTau);
+      out.speedK += (Math.max(0, u) / out.uRef - out.speedK) * Math.min(1, dt / TUNE.speedTau);
       out.yaw = psi; out.yawRate = sim.qd[0];
       out.lateral = (sim.xc[1] - lat0) * TUNE.latScale;
       let fn = 0, ff = 0;

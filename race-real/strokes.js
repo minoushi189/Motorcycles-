@@ -14,7 +14,7 @@
 // onStroke(power, info): info = { source: 'key' | 'phone', swing, need } (swing/need: the phone's, in torso lengths)
 import { joinRoom, getRoom } from '../shared/stream.js';
 
-const RATE_MIN = 0.2, RATE_MAX = 1.2;
+const RATE_MIN = 0.2, RATE_MAX = 2.0;              // 12..120 a minute (the broom camera's judges row up to ~110)
 const MIN_INTERVAL_S = 0.25;            // closer than this: key bounce or a double message, ignored
 
 export function createStrokes(onStroke, initialRate, { rateKeep = () => 0.5, usePhone = () => true, onPhone = () => {} } = {}) {

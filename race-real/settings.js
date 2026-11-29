@@ -12,6 +12,8 @@ import { DETECTOR_DIALS, DETECTOR_KEY, createSettingsStore, buildDials } from '.
 export const GAME_DIALS = [
   { key: 'farRate', label: 'Far side rate', min: 20, max: 40, step: 1, def: 30, fmt: (v) => `${v} /min`,
     help: 'The far side rows itself at this rate. Your rowers pull 50% harder, so you go straight well below it (about 23 against 30).' },
+  { key: 'broomFarRate', label: 'Far side rate (broom)', min: 30, max: 90, step: 1, def: 56, fmt: (v) => `${v} /min`,
+    help: 'With the broom camera: the far side rows itself at this rate. Your natural broom pace goes straight against it (calibrated at 56).' },
   { key: 'turnResist', label: 'Turn resistance', min: 5, max: 100, step: 5, def: 10, fmt: (v) => `${v}%`,
     help: 'How hard the water holds the hull on its heading (physics: the hull\'s yaw damping). Lower turns more for the same uneven stroke.' },
   { key: 'turnBoost', label: 'Angular acceleration', min: 0, max: 5, step: 0.5, def: 2, fmt: (v) => `${v}×`,

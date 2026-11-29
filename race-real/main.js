@@ -42,6 +42,7 @@ import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 import { createCrash } from './crash.js';
 import { createPhysicsBoat, TUNE as PB_TUNE } from './physics-boat.js';
+import { BROOM, broomStraightSpm } from '../tracker/broom-calibration.js';
 import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -66,7 +67,20 @@ const OX_RETURN_PER_S = 0.25;      // Oxford eases back to its line
 const CLASH_DRAG = 0.25;           // fraction of Cambridge's speed lost per second while touching Oxford
 // The far side's rate (strokes/s, 30 a minute by default) and how readily the hull turns are dials in the settings
 // panel (settings.js, S), read live.
-const farRate = () => settings.game.farRate / 60;
+const farRate = () => (broomMode() ? settings.game.broomFarRate : settings.game.farRate) / 60;
+// Broom mode: the phone is the YOLO broom camera (its heartbeat says mode 'broom'). Its judges row at about twice a real
+// eight's rate and their strokes vary more, so the physics gets the broom's calibration (tracker/broom-calibration.js):
+// the far side at the broom's natural pace, steering's zero there, its own cruise speed, gentler steering, steadier rate.
+let phoneLink = null;                                   // = strokes, once it exists (startRate() is needed to make it)
+const broomMode = () => phoneLink?.tracker?.mode === 'broom';
+function applyBoatSettings() {
+  const broom = broomMode();
+  pb.farSpm = farRate() * 60;
+  pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
+  pb.turnBoost = settings.game.turnBoost * (broom ? BROOM.steerScale : 1);
+  pb.straightSpm = broom ? broomStraightSpm(pb.farSpm) : PB_TUNE.straightSpm;
+  pb.uRef = broom ? BROOM.uRef : PB_TUNE.uRef;
+}
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
 const OX_MAX_Z = BUOY_LINES[0] - 0.2 - BOAT_SCALE * BLADE_REACH;   // Oxford's far blades just short of the buoys
 const OX_MIN_Z = Z_NEAR_LIMIT + 0.2 + BOAT_SCALE * BLADE_REACH;    // ... or of the camera's bank
@@ -140,17 +154,18 @@ const commentary = createCommentary({ onLine: (line) => { st.subtitle = line; st
 // Settings (S): the phone camera's stroke detection (sent to the phone) and how strokes row the boat. Closing it
 // before the start forgets the test strokes' rate, so the race starts clean.
 // your measured rate starts at the rate that rows straight (physics-boat.js steers by it), not the far side's
-const startRate = () => PB_TUNE.straightSpm / 60;
+const startRate = () => (broomMode() ? settings.game.broomFarRate : PB_TUNE.straightSpm) / 60;
 const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(startRate()); } });
 const strokes = createStrokes(onStroke, startRate(), {
-  rateKeep: () => settings.game.rateSmoothing / 100,
+  rateKeep: () => (broomMode() ? BROOM.rateKeep : settings.game.rateSmoothing / 100),
   usePhone: () => settings.game.usePhone,
   onPhone: (m) => settings.onPhone(m),
 });
 settings.attach(strokes);
+phoneLink = strokes;
 // Pause (its button while racing, or P): the race freezes and shows the turning sliders (pause.js)
 const pause = createPause({ settings, onResume: () => strokes.resume() });
-pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
+applyBoatSettings();
 pb.reset(drift);
 
 const st = {
@@ -255,7 +270,7 @@ function resetRace() {
   board.close(); nextBtn.w = 0;
   st.started = false; st.finished = false; st.subtitle = ''; st.introA = 1; commentary.reset();
   st.camM = 0; st.oxM = 0; st.oxK = 0; st.oxPace = 1; st.touching = false; st.lastCrashT = -99; st.speedK = 0; st.oxFinishT = -1; st.camFinishT = -1;
-  pb.farSpm = settings.game.farRate; pb.reset(drift);
+  applyBoatSettings(); pb.reset(drift);
   eight.Z = Z_PLAYER; eight.yaw = 0; eight.extNear = eight.extFar = pb.phaseNear;
   oxford.phaseNear = oxford.phaseFar = 0.93; oxford.Z = Z_OXFORD; st.lastShoveT = -99;
   strokes.reset(startRate());  // the next stroke starts the race with your rate = the one that rows straight
@@ -309,7 +324,8 @@ startLoop((dt, t, stats) => {
   const racing = st.started && !st.finished;
   eight.nearRate = strokes.rate;
   pb.rateSpm = strokes.rate * 60;
-  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
+  if (!st.started && broomMode() !== st.broom) { st.broom = broomMode(); strokes.reset(startRate()); }   // the phone switched mode
+  applyBoatSettings();
   pb.update(dt, !st.started ? 'wait' : st.finished ? 'paddle' : 'race');
   eight.yaw = pb.yaw;
   eight.Z = Z_PLAYER + pb.lateral;
@@ -646,7 +662,7 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       st.hudA = st.started
         ? `${Math.max(0, COURSE_M - st.camM).toFixed(0)} m to go  ·  ${lead >= 0 ? 'ahead' : 'behind'} by ${Math.abs(lead).toFixed(1)} m`
         : 'Ready on the start line';
-      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${settings.game.farRate} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}° (${pb.yawRate >= 0 ? '+' : ''}${((pb.yawRate * 180) / Math.PI).toFixed(1)}°/s)  ·  bumps ${st.bumps}  ·  drift ${drift}`;
+      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${Math.round(pb.farSpm)} spm${broomMode() ? ' (broom)' : ''}  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}° (${pb.yawRate >= 0 ? '+' : ''}${((pb.yawRate * 180) / Math.PI).toFixed(1)}°/s)  ·  bumps ${st.bumps}  ·  drift ${drift}`;
     }
     panel(ctx, 16, h - 76, 440, 60, true);
     ctx.fillStyle = '#e6e6e0'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillText(st.hudA, 30, h - 50);
