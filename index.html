@@ -5,7 +5,8 @@
 <title>Varsity · Pulfrich Arcade</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  /* A simple broadsheet front page: masthead, one headline and photo, two buttons. System serif fonts only. */
+  /* A simple broadsheet front page: masthead (Varsity's own lettering, assets/brand/varsity.png), one headline and
+     photo, two buttons. System serif fonts otherwise. */
   :root { --ink:#141414; --grey:#666; --paper:#f5f1e6; }
   * { box-sizing: border-box; }
   html { background: #3a3f42; }
@@ -16,8 +17,8 @@
   }
   .sans { font-family: "Helvetica Neue", Arial, system-ui, sans-serif; }
   header { text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 8px; }
-  h1 { margin: 0; font-size: clamp(44px, 9vw, 96px); line-height: 1; font-weight: 900; letter-spacing: -.02em;
-    font-family: "Didot", "Bodoni 72", "Bodoni MT", Georgia, serif; }
+  h1 { margin: 0; line-height: 0; }
+  h1 img { height: clamp(40px, 8.4vw, 88px); width: auto; max-width: 100%; }   /* the Varsity masthead, used with permission */
   .dateline { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--ink);
     font: 600 12px "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--grey); }
   h2 { margin: 22px 0 14px; text-align: center; font-size: clamp(30px, 4.6vw, 50px); line-height: 1.05; font-weight: 900; }
@@ -70,7 +71,7 @@
 </head>
 <body>
   <header>
-    <h1>Varsity</h1>
+    <h1><img src="assets/brand/varsity.png" alt="Varsity"></h1>
   </header>
   <div class="dateline"><span id="today"></span><span>A CamHack 2026 game · not affiliated with Varsity</span></div>
 

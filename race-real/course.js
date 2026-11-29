@@ -34,19 +34,58 @@ export function drawCourseLine(ctx, X, finish, t) {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     ctx.beginPath(); ctx.ellipse(x - r * 0.3, y - r * 0.3, r * 0.3, r * 0.2, 0, 0, TAU); ctx.fill();
   }
-  // flag post on the far bank
-  const s = F / (Z_BANK + 0.4), px = cx + (F * X) / (Z_BANK + 0.4), py = yAt(Z_BANK + 0.4);
-  const top = py - POST_M * s, fw = FLAG_W_M * s, fh = FLAG_H_M * s;
-  ctx.fillStyle = '#e8e8e2';
-  ctx.fillRect(px - 0.04 * s, top, 0.08 * s, POST_M * s);
-  if (finish) {
-    const n = 4, m = 3, cw = fw / n, ch = fh / m;
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-      ctx.fillStyle = (i + j) & 1 ? '#111' : '#f6f6f2';
-      ctx.fillRect(px + i * cw, top + j * ch, cw + 0.5, ch + 0.5);
+  drawFlag(ctx, cx + (F * X) / (Z_BANK + 0.4), yAt(Z_BANK + 0.4), F / (Z_BANK + 0.4), finish, finish ? t + 1.7 : t);
+}
+
+// ---------- the flag on its post ----------
+// A painted pole with a gilt ball on top and a cloth flag flying from it: the cloth is drawn as FLAG_N vertical
+// strips; a travelling wave lifts and drops its edges more towards the fly end (which also droops a little) and
+// shades each strip by the wave's slope, so the folds catch the light. Shades are precomputed (no per-frame strings).
+const FLAG_N = 24, LEVELS = 32;
+function shades(r, g, b) {
+  const out = [];
+  for (let i = 0; i < LEVELS; i++) {
+    const k = 0.58 + (0.6 * i) / (LEVELS - 1);
+    out.push(`rgb(${Math.min(255, Math.round(r * k))},${Math.min(255, Math.round(g * k))},${Math.min(255, Math.round(b * k))})`);
+  }
+  return out;
+}
+const GREEN = shades(54, 128, 78), WHITE = shades(238, 238, 232), BLACK = shades(46, 46, 50);
+const FX = new Float32Array(FLAG_N + 1), FT = new Float32Array(FLAG_N + 1), FB = new Float32Array(FLAG_N + 1);
+const FL = new Uint8Array(FLAG_N);
+
+function drawFlag(ctx, px, py, s, finish, t) {
+  const top = py - POST_M * s, fw = FLAG_W_M * s, fh = FLAG_H_M * s, pw = Math.max(1.5, 0.08 * s);
+  // pole: lit on the left, in shade on the right, a gilt ball on top
+  ctx.fillStyle = '#e4e4dc'; ctx.fillRect(px - pw / 2, top, pw, POST_M * s);
+  ctx.fillStyle = '#9c9c94'; ctx.fillRect(px + pw * 0.1, top, pw * 0.4, POST_M * s);
+  ctx.fillStyle = '#b8963e';
+  ctx.beginPath(); ctx.arc(px, top - pw * 0.6, pw * 0.9, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#f1dc96';
+  ctx.beginPath(); ctx.arc(px - pw * 0.3, top - pw * 0.9, pw * 0.35, 0, TAU); ctx.fill();
+  // cloth: edges and shade of each strip
+  const gust = 0.8 + 0.2 * Math.sin(t * 0.7), amp = 0.075 * fh * gust;
+  for (let i = 0; i <= FLAG_N; i++) {
+    const u = i / FLAG_N, ph = u * 8.2 - t * 5.2, wv = Math.sin(ph) * u;
+    FX[i] = px + pw * 0.4 + fw * u * (0.95 - 0.04 * gust) + 0.025 * fw * Math.cos(ph) * u;
+    FT[i] = top + 0.12 * fh * u * u + amp * wv;
+    FB[i] = top + fh + 0.05 * fh * u * u + amp * Math.sin(ph - 0.5) * u;
+    if (i < FLAG_N) {
+      const c = Math.cos((i + 0.5) / FLAG_N * 8.2 - t * 5.2) * Math.min(1, 0.35 + u * 1.6);
+      FL[i] = Math.max(0, Math.min(LEVELS - 1, Math.round((0.62 + 0.36 * c) * (LEVELS - 1) - (i < 2 ? 3 : 0))));
     }
-  } else {
-    ctx.fillStyle = '#3fae5a'; ctx.fillRect(px, top, fw, fh);
+  }
+  const rows = finish ? 3 : 1, cols = 4;
+  for (let i = 0; i < FLAG_N; i++) {
+    const x0 = FX[i], x1 = FX[i + 1] + 0.6, lv = FL[i];
+    const col = Math.floor(((i + 0.5) / FLAG_N) * cols);
+    for (let j = 0; j < rows; j++) {
+      const a = j / rows, b = (j + 1) / rows;
+      const t0 = FT[i] + (FB[i] - FT[i]) * a, t1 = FT[i + 1] + (FB[i + 1] - FT[i + 1]) * a;
+      const b0 = FT[i] + (FB[i] - FT[i]) * b + (j < rows - 1 ? 0.6 : 0), b1 = FT[i + 1] + (FB[i + 1] - FT[i + 1]) * b + (j < rows - 1 ? 0.6 : 0);
+      ctx.fillStyle = finish ? ((col + j) & 1 ? BLACK : WHITE)[lv] : GREEN[lv];
+      ctx.beginPath(); ctx.moveTo(x0, t0); ctx.lineTo(x1, t1); ctx.lineTo(x1, b1); ctx.lineTo(x0, b0); ctx.closePath(); ctx.fill();
+    }
   }
 }
 
@@ -74,12 +113,13 @@ export function drawAimLine(ctx, Z, waterM) {
 const PAD = 22;
 const DASH = [6, 5], NO_DASH = [];
 export function drawMap(ctx, x0, y0, mapW, mapH, fwdSign, courseM, camM, oxM, camZ, oxZ, path = null) {
-  ctx.fillStyle = 'rgba(236,240,243,0.9)';
-  ctx.beginPath(); ctx.roundRect(x0, y0, mapW, mapH, 10); ctx.fill();
+  // a printed chart, as in the paper: cream, a thin ink frame, muted river and banks
+  ctx.fillStyle = 'rgba(245,241,230,0.95)'; ctx.fillRect(x0, y0, mapW, mapH);
+  ctx.strokeStyle = '#141414'; ctx.lineWidth = 1; ctx.strokeRect(x0 + 0.5, y0 + 0.5, mapW - 1, mapH - 1);
   // river
   const rx = x0 + 10, ry = y0 + 17, rw = mapW - 20, rh = mapH - 42;
-  ctx.fillStyle = '#9cc3d9'; ctx.fillRect(rx, ry, rw, rh);
-  ctx.fillStyle = '#6f9a5c'; ctx.fillRect(rx, ry - 3, rw, 3); ctx.fillRect(rx, ry + rh, rw, 3);
+  ctx.fillStyle = '#b3c9d1'; ctx.fillRect(rx, ry, rw, rh);
+  ctx.fillStyle = '#7d8f6a'; ctx.fillRect(rx, ry - 3, rw, 3); ctx.fillRect(rx, ry + rh, rw, 3);
   const mx = (m) => {
     const k = (m + PAD) / (courseM + 2 * PAD);
     return fwdSign > 0 ? rx + k * rw : rx + rw - k * rw;
@@ -92,7 +132,7 @@ export function drawMap(ctx, x0, y0, mapW, mapH, fwdSign, courseM, camM, oxM, ca
     ctx.fillStyle = j & 1 ? '#f6f6f2' : '#111';
     ctx.fillRect(xf - 2, ry - 3 + (j * (rh + 6)) / 6, 4, (rh + 6) / 6 + 0.5);
   }
-  ctx.font = '700 10px system-ui, sans-serif'; ctx.fillStyle = '#2a3238'; ctx.textAlign = 'center';
+  ctx.font = '700 10px "Helvetica Neue", Arial, sans-serif'; ctx.fillStyle = '#5f5a50'; ctx.textAlign = 'center';
   ctx.fillText('START', mx(0), y0 + 12);
   ctx.fillText('FINISH', xf, y0 + 12);
   if (path && path.n > 0) {
@@ -110,7 +150,7 @@ export function drawMap(ctx, x0, y0, mapW, mapH, fwdSign, courseM, camM, oxM, ca
   // boats
   dot(ctx, mx(Math.min(oxM, courseM + PAD)), my(oxZ), '#1f3a78', '#ffffff');
   dot(ctx, mx(Math.min(camM, courseM + PAD)), my(camZ), '#f06aa8', '#5a1636');
-  ctx.font = '600 10px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.font = '600 10px "Helvetica Neue", Arial, sans-serif'; ctx.textAlign = 'left';
   const ly = y0 + mapH - 5;
   ctx.fillStyle = '#c23d7c'; ctx.fillText('● You', x0 + 12, ly);
   ctx.fillStyle = '#1f3a78'; ctx.fillText('● Oxford', x0 + 58, ly);

@@ -40,6 +40,7 @@ const BLADE = { cambridge: 0x7fb6d8, oxford: null };          // null: keep the 
 const ROLL_WATER = 0.016, ROLL_CREW = 0.012, PITCH_STROKE = 0.007, HEAVE = 0.012;
 // An object hull under the water (metres below the surface): darker from just above it over DARK_M, towards the
 // river's colour, then see-through with depth so the river behind shows (FADE_FROM..FADE_TO, at most FADE_MAX).
+// A hull that goes less deep than that (a candy cane, a pen) gets the same look squeezed into its own depth.
 const DARK_M = 0.5, DARK_KEEP = 0.3, FADE_FROM = 0.1, FADE_TO = 1.5, FADE_MAX = 0.85;
 const RIVER_LIN = '0.012, 0.026, 0.024';                    // dark green-brown water, linear
 
@@ -56,18 +57,30 @@ function clipUnderwater(obj) {
 const f3 = (v) => v.toFixed(3);
 function underwater(m) {
   m.userData.underwater = true;
+  m.userData.water = { darkM: DARK_M, fadeFrom: FADE_FROM, fadeTo: FADE_TO };
   m.clippingPlanes = null;
   m.onBeforeCompile = (sh) => {
+    const w = m.userData.water;
+    sh.uniforms.uDarkM = { value: w.darkM }; sh.uniforms.uFadeFrom = { value: w.fadeFrom }; sh.uniforms.uFadeTo = { value: w.fadeTo };
     sh.vertexShader = 'varying float vWaterD;\n' + sh.vertexShader.replace('#include <project_vertex>',
       `#include <project_vertex>\n\tvWaterD = -(modelMatrix * vec4(transformed, 1.0)).y * ${f3(1 / BOAT_SCALE)};`);
-    sh.fragmentShader = 'varying float vWaterD;\n' + sh.fragmentShader
+    sh.fragmentShader = 'varying float vWaterD;\nuniform float uDarkM, uFadeFrom, uFadeTo;\n' + sh.fragmentShader
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-\tgl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * ${f3(DARK_KEEP)} + vec3(${RIVER_LIN}), smoothstep(-0.04, ${f3(DARK_M)}, vWaterD));`)
+\tgl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * ${f3(DARK_KEEP)} + vec3(${RIVER_LIN}), smoothstep(-0.04, uDarkM, vWaterD));`)
       .replace('#include <premultiplied_alpha_fragment>', `#include <premultiplied_alpha_fragment>
-\t{ float a = 1.0 - ${f3(FADE_MAX)} * smoothstep(${f3(FADE_FROM)}, ${f3(FADE_TO)}, vWaterD); gl_FragColor *= vec4(vec3(a), a); }`);
+\t{ float a = 1.0 - ${f3(FADE_MAX)} * smoothstep(uFadeFrom, uFadeTo, vWaterD); gl_FragColor *= vec4(vec3(a), a); }`);
   };
   m.customProgramCacheKey = () => 'underwater';
   return m;
+}
+// Fit the darkening and fading to how deep the hull goes (depth: metres from the waterline to its lowest point).
+function fitUnderwater(obj, depth) {
+  const darkM = Math.min(DARK_M, 0.75 * depth);
+  const water = { darkM, fadeFrom: Math.min(FADE_FROM, 0.2 * depth), fadeTo: Math.min(FADE_TO, Math.max(1.5 * darkM, 1.4 * depth)) };
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.userData.underwater) m.userData.water = water;
+  });
 }
 
 // Navy unisuit pixels in the rower's texture take a new colour (shading kept by the brightness ratio).
@@ -243,6 +256,8 @@ export async function createBoats3D() {
       body.updateMatrixWorld(true);
       deckZ = new THREE.Box3().setFromObject(place).max.y;                // model y = body z: the highest point
     } else ({ lift, deckZ } = extrudedHull(body, hull));
+    body.updateMatrixWorld(true);
+    fitUnderwater(body, Math.max(0.05, hull.crew.waterZ - new THREE.Box3().setFromObject(body).min.y));
     seatObjectCrew(state, hull, group, root, lift, deckZ);
   }
 
@@ -358,8 +373,11 @@ export async function createBoats3D() {
     state.blades3d = new Float32Array(24);
     for (let i = 0; i < 8; i++) state.blades3d[3 * i + 2] = i < seats.length ? 0 : -1;   // -1: no rower at this seat
     clipUnderwater(group);
+    // below the boat: on the water just past the near blades (near pins are at -x)
+    let reach = 1;
+    for (const s of seats) if (s.near) reach = Math.max(reach, -s.pinX + s.bladeOut + 0.6);
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY,
-      tag: new THREE.Vector3(0, deckZ + 1.5, 0) });
+      tag: new THREE.Vector3(0, deckZ + 1.5, 0), tagBelow: new THREE.Vector3(-reach, waterY, 0) });
   }
 
   // An object's oar: the handle is always in the hands (poseSeat aims it at them), so the blade's depth is set by the
@@ -439,12 +457,15 @@ export async function createBoats3D() {
       for (const s of b.seats) poseSeat(s, s.near ? st.phaseNear : st.phaseFar);
     }
     renderer.render(scene, camera);
-    // an object boat's tag sits above its middle (the drawn eight's anchor doesn't fit it)
+    // an object boat's tags sit above its middle and below it (the drawn eight's anchors don't fit it)
     for (const b of boats) {
       if (!b.tag || !b.visible) continue;
       v.copy(b.tag); b.root.localToWorld(v);
       const Z = Math.max(0.5, -v.z);
       b.state.tagX = w / 2 + (F * v.x) / Z; b.state.tagY = HOR + (F * (CAM_H - v.y)) / Z;
+      v.copy(b.tagBelow); b.root.localToWorld(v);
+      const ZB = Math.max(0.5, -v.z);
+      b.state.tagBX = w / 2 + (F * v.x) / ZB; b.state.tagBY = HOR + (F * (CAM_H - v.y)) / ZB;
     }
 
     // blade positions on the water, for eight.js's splashes (screen px in the unmirrored world frame)

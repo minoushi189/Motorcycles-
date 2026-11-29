@@ -203,8 +203,9 @@ Promise.all([loadSceneryImages(), load3D]).then(() => { st.ready = true; }).catc
 const back = document.createElement('a');
 back.href = '../';
 back.textContent = '← Main menu';
-back.style.cssText = 'position:fixed;left:16px;top:16px;z-index:5;padding:9px 16px;border-radius:999px;font:600 15px system-ui,sans-serif;' +
-  'color:#0f2a3a;background:rgba(214,236,250,0.92);border:1px solid #8fc4e6;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,0.3);transition:opacity .4s';
+back.style.cssText = 'position:fixed;left:16px;top:16px;z-index:5;padding:9px 16px;font:700 13px "Helvetica Neue",Arial,sans-serif;' +
+  'letter-spacing:.1em;text-transform:uppercase;color:#141414;background:#f5f1e6;border:2px solid #141414;text-decoration:none;' +
+  'box-shadow:4px 5px 0 rgba(0,0,0,0.28);transition:opacity .4s';
 document.body.appendChild(back);
 let backShown = true;
 function showBack(on) {
@@ -421,7 +422,7 @@ startLoop((dt, t, stats) => {
     crash.drawFlash(fctx, w, h);
   }
   drawOxfordTag(fctx, w, fwdSign);
-  drawTag(fctx, w, fwdSign, dt);
+  drawTag(fctx, w, h, fwdSign, dt);
   if (!st.finished) drawMap(fctx, w - 266, 16, 250, 88, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z);
   drawText(fctx, w, h, dt, stats, fwdSign);
   publishState(w, fwdSign, dt);
@@ -542,31 +543,62 @@ function crashInto(dir) {
 }
 
 // ---------- text: only before the start, after the finish, or when asked for (H) ----------
-function panel(ctx, x, y, w, h, light = false) {
-  ctx.fillStyle = light ? 'rgba(10,14,16,0.45)' : 'rgba(10,14,16,0.6)';
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
+// Newspaper style, as the main page: Varsity's masthead (assets/brand/varsity.png, used with permission), cream paper,
+// ink, serif headlines, small spaced capitals for labels, square ink buttons; Cambridge pink only for you and points.
+const PAPER = '#f5f1e6', INK = '#141414', GREY = '#5f5a50', RULE = '#c9c1ad', PINK = '#b8336f', NAVY = '#13254f';
+const GREEN_INK = '#2e7d4f', RED_INK = '#a3271c';
+const SERIF = 'Georgia, "Times New Roman", Times, serif', SANS = '"Helvetica Neue", Arial, system-ui, sans-serif';
+const FONT = {
+  head: `900 32px ${SERIF}`, result: `900 40px ${SERIF}`, stand: `italic 19px ${SERIF}`, body: `15px ${SERIF}`,
+  bodyIt: `italic 17px ${SERIF}`, points: `700 24px ${SERIF}`, caps: `700 11px ${SANS}`, small: `13px ${SANS}`,
+  btn: `700 16px ${SANS}`, tag: `700 16px ${SANS}`, hudA: `700 18px ${SERIF}`, hudB: `13px ${SANS}`, load: `italic 20px ${SERIF}`,
+};
+const masthead = new Image();
+masthead.src = '../assets/brand/varsity.png';
+const mastReady = () => masthead.complete && masthead.naturalWidth > 0;
+const TODAY = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase();
+// A sheet of paper with a soft drop shadow (an offset rectangle: no blur).
+function panel(ctx, x, y, w, h, alpha = 0.97) {
+  ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x + 4, y + 5, w, h);
+  ctx.globalAlpha *= alpha; ctx.fillStyle = PAPER; ctx.fillRect(x, y, w, h); ctx.globalAlpha /= alpha;
+}
+function rule(ctx, x0, x1, y, lw = 1) { ctx.fillStyle = INK; ctx.fillRect(x0, y, x1 - x0, lw); }
+// Masthead (height mh, centred), a double rule, the dateline (left and right) and a thin rule; returns the y below it.
+function frontTop(ctx, x0, x1, y, mh, right) {
+  if (mastReady()) {
+    const mw = (mh * masthead.naturalWidth) / masthead.naturalHeight;
+    ctx.drawImage(masthead, (x0 + x1) / 2 - mw / 2, y, mw, mh);
+  }
+  y += mh + 8;
+  rule(ctx, x0, x1, y, 2); rule(ctx, x0, x1, y + 4, 1);
+  ctx.font = FONT.caps; ctx.fillStyle = GREY; ctx.letterSpacing = '1.5px';
+  ctx.textAlign = 'left'; ctx.fillText(TODAY, x0, y + 20);
+  ctx.textAlign = 'right'; ctx.fillText(right, x1, y + 20);
+  ctx.letterSpacing = '0px'; ctx.textAlign = 'center';
+  rule(ctx, x0, x1, y + 27, 1);
+  return y + 28;
 }
 
-// ---------- tag over the crew: "You control the pink rowers" ----------
+// ---------- tag under the boat: "You control the pink rowers" ----------
 // Shown before the start and for the first TAG_S of the race (and whenever the HUD is on), then it fades: static
-// text on the screen competes with the depth.
+// text on the screen competes with the depth. It sits on the water just past the near blades, pointing up at them,
+// clear of the start card above.
 const TAG_S = 10, TAG_TEXT = 'You control the pink rowers';
-function drawTag(ctx, w, fwdSign, dt) {
+function drawTag(ctx, w, h, fwdSign, dt) {
   const show = !st.started || (!st.finished && st.tRace < TAG_S) || st.hud;
   st.tagA = show ? Math.min(1, st.tagA + dt * 2) : Math.max(0, st.tagA - dt * 1.2);
   if (st.tagA < 0.01) return;
-  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.font = FONT.tag;
   if (!st.tagW) st.tagW = ctx.measureText(TAG_TEXT).width;
-  const x = fwdSign < 0 ? w - eight.tagX : eight.tagX;   // the world is mirrored; the text is not
-  const bw = st.tagW + 46, bh = 34, bx = x - bw / 2, by = Math.max(8, eight.tagY - bh - 22);
+  const x = fwdSign < 0 ? w - eight.tagBX : eight.tagBX;   // the world is mirrored; the text is not
+  const bw = st.tagW + 46, bh = 34, bx = x - bw / 2, by = Math.min(h - bh - 8, eight.tagBY + 12);
   ctx.globalAlpha = st.tagA;
-  ctx.fillStyle = 'rgba(20,10,16,0.72)';
-  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 17); ctx.fill();
-  ctx.strokeStyle = '#f28dbd'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#f28dbd';                                 // pointer down to the crew
-  ctx.beginPath(); ctx.moveTo(x - 8, by + bh); ctx.lineTo(x + 8, by + bh); ctx.lineTo(x, by + bh + 10); ctx.fill();
+  ctx.fillStyle = PAPER; ctx.fillRect(bx, by, bw, bh);        // a paper label with a pink rule round it
+  ctx.strokeStyle = PINK; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = PINK;                                      // pointer up to the crew's blades
+  ctx.beginPath(); ctx.moveTo(x - 8, by); ctx.lineTo(x + 8, by); ctx.lineTo(x, by - 10); ctx.fill();
   ctx.beginPath(); ctx.arc(bx + 17, by + bh / 2, 5, 0, Math.PI * 2); ctx.fill();   // pink dot
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(TAG_TEXT, x + 8, by + bh / 2 + 1);
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.globalAlpha = 1;
@@ -575,35 +607,33 @@ function drawTag(ctx, w, fwdSign, dt) {
 // ---------- "Oxford" tag over their bow end, whenever their boat is on screen ----------
 function drawOxfordTag(ctx, w, fwdSign) {
   if (!st.oxVisible) return;
-  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.font = FONT.tag;
   if (!st.oxTagW) st.oxTagW = ctx.measureText('Oxford').width;
   const x = fwdSign < 0 ? w - oxford.tagX : oxford.tagX;
   const bw = st.oxTagW + 28, bh = 30, bx = x - bw / 2, by = Math.max(8, oxford.tagY - bh - 18);
   if (bx > w || bx + bw < 0) return;
-  ctx.fillStyle = 'rgba(19,37,79,0.9)';
-  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 15); ctx.fill();
-  ctx.strokeStyle = '#9fb6e0'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#9fb6e0';
+  ctx.fillStyle = PAPER; ctx.fillRect(bx, by, bw, bh);
+  ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
+  ctx.fillStyle = NAVY;
   ctx.beginPath(); ctx.moveTo(x - 7, by + bh); ctx.lineTo(x + 7, by + bh); ctx.lineTo(x, by + bh + 9); ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Oxford', x, by + bh / 2 + 1);
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 }
 
 // The start card's lines (built once: the lens eye and drift only change with a reload).
 const INTRO = [
-  { text: `Grey lens over your ${cfg.filterEye.toUpperCase()} eye (E to switch) · both eyes open`, color: '#c9ccc4' },
-  { text: 'Press Space (or row to the phone camera) for each stroke of your pink rowers. Your first stroke starts the race.', color: '#c9ccc4' },
-  { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: '#c9ccc4' },
-  { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
+  { text: `Grey lens over your ${cfg.filterEye.toUpperCase()} eye (E to switch) · both eyes open`, color: INK },
+  { text: 'Press Space (or row to the phone camera) for each stroke of your pink rowers. Your first stroke starts the race.', color: INK },
+  { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: INK },
+  { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: PINK },
 ];
 const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';
-if (scanned) INTRO.push({ text: `Your boat: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
-if (scanned && scannedHull) INTRO.push({ text: `You row the ${scanned.name} itself: ${scannedHull.crew.rowers.length} rower${scannedHull.crew.rowers.length === 1 ? '' : 's'} fit on it (a ${scannedHull.lengthM.toFixed(1)} m boat).`, color: '#ffe2a6' });
-if (scanned && !scanned.eight && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: '#ffb0a0' });
-if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
+if (scanned && !scanned.eight && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: RED_INK });
+if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: GREY });
 const PHONE_SEEN = 'Phone camera connected: row to start';
 const PHONE_NOT_SEEN = 'Phone camera connected, but it can\'t see the rower';
+const INTRO_RIGHT = 'CAMBRIDGE V OXFORD';
 
 function drawText(ctx, w, h, dt, stats, fwdSign) {
   ctx.textBaseline = 'alphabetic';
@@ -611,28 +641,31 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
   st.introA = st.started ? Math.max(0, st.introA - dt * 1.5) : Math.min(1, st.introA + dt * 2);
   if (st.introA > 0.01) {
     ctx.globalAlpha = st.introA;
-    ctx.font = '16px system-ui, sans-serif';
+    ctx.font = FONT.body;
     if (!st.introW) {
       let mw = 0;
       for (let i = 0; i < INTRO.length; i++) mw = Math.max(mw, ctx.measureText(INTRO[i].text).width);
       st.introW = Math.ceil(mw) + 56;
     }
-    const pic = objectPicReady() ? 64 : 0;            // the scanned object's picture under the text
+    const pic = objectPicReady() ? 56 : 0;            // the scanned object's picture under the text
     const ph = strokes.phone;                          // the phone camera's heartbeat (strokes.js)
     const phoneLine = ph === 'seen' ? PHONE_SEEN : ph === 'not-seen' ? PHONE_NOT_SEEN : '';
-    const bw = Math.min(w - 24, st.introW), bh = 70 + (INTRO.length + (phoneLine ? 1 : 0)) * 24 + (pic ? pic + 12 : 0), by = h * 0.1;
+    const n = INTRO.length + (phoneLine ? 1 : 0);
+    const bw = Math.min(w - 24, Math.max(560, st.introW)), x0 = w / 2 - bw / 2 + 24, x1 = w / 2 + bw / 2 - 24;
+    const bh = 132 + n * 22 + (pic ? pic + 10 : 0), by = h * 0.06;
     panel(ctx, w / 2 - bw / 2, by, bw, bh);
+    let y = frontTop(ctx, x0, x1, by + 14, 30, INTRO_RIGHT);
+    ctx.fillStyle = INK; ctx.font = FONT.head; ctx.fillText('The Boat Race', w / 2, y + 36);
+    ctx.font = FONT.body;
+    y += 64;
+    for (let i = 0; i < INTRO.length; i++) { ctx.fillStyle = INTRO[i].color; ctx.fillText(INTRO[i].text, w / 2, y + i * 22); }
+    if (phoneLine) {
+      ctx.fillStyle = phoneLine === PHONE_NOT_SEEN ? RED_INK : GREEN_INK;
+      ctx.fillText(phoneLine, w / 2, y + INTRO.length * 22);
+    }
     if (pic) {
       const pw = Math.min(bw - 40, (pic * objectPic.naturalWidth) / objectPic.naturalHeight);
-      ctx.drawImage(objectPic, w / 2 - pw / 2, by + bh - pic - 14, pw, (pw * objectPic.naturalHeight) / objectPic.naturalWidth);
-    }
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, by + 46);
-    ctx.font = '16px system-ui, sans-serif';
-    for (let i = 0; i < INTRO.length; i++) { ctx.fillStyle = INTRO[i].color; ctx.fillText(INTRO[i].text, w / 2, by + 78 + i * 24); }
-    if (phoneLine) {
-      ctx.fillStyle = phoneLine === PHONE_NOT_SEEN ? '#f2a08d' : '#9fe0b4';
-      ctx.fillText(phoneLine, w / 2, by + 78 + INTRO.length * 24);
+      ctx.drawImage(objectPic, w / 2 - pw / 2, by + bh - pic - 10, pw, (pw * objectPic.naturalHeight) / objectPic.naturalWidth);
     }
     ctx.textAlign = 'left';
     ctx.globalAlpha = 1;
@@ -648,9 +681,9 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
         : 'Ready on the start line';
       st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${settings.game.farRate} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}° (${pb.yawRate >= 0 ? '+' : ''}${((pb.yawRate * 180) / Math.PI).toFixed(1)}°/s)  ·  bumps ${st.bumps}  ·  drift ${drift}`;
     }
-    panel(ctx, 16, h - 76, 440, 60, true);
-    ctx.fillStyle = '#e6e6e0'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillText(st.hudA, 30, h - 50);
-    ctx.fillStyle = '#b9bcb4'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(st.hudB, 30, h - 28);
+    panel(ctx, 16, h - 76, 440, 60, 0.9);
+    ctx.fillStyle = INK; ctx.font = FONT.hudA; ctx.fillText(st.hudA, 30, h - 50);
+    ctx.fillStyle = GREY; ctx.font = FONT.hudB; ctx.fillText(st.hudB, 30, h - 28);
     if (st.subtitleT > 0) {
       ctx.font = '600 18px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillStyle = '#e6e6e0'; ctx.fillText(st.subtitle, w / 2, h - 28);
@@ -660,40 +693,33 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
   if (st.subtitleT > 0) st.subtitleT -= dt;
 
   if (st.finished) {
-    // result, a word from the coach, points, the course map with your path, and Next (-> leaderboard)
-    const pw = Math.min(720, w - 32), px0 = w / 2 - pw / 2, py = Math.max(12, h * 0.07);
-    ctx.textAlign = 'center';
-    panel(ctx, px0, py, pw, 456);
-    ctx.fillStyle = '#ffffff'; ctx.font = '800 44px system-ui, sans-serif';
+    // a front page: the result as the headline, a word from the coach, points, the course map with your path, and
+    // Next (-> leaderboard)
+    const pw = Math.min(720, w - 32), px0 = w / 2 - pw / 2, py = Math.max(12, h * 0.05);
+    const x0 = px0 + 22, x1 = px0 + pw - 22;
+    panel(ctx, px0, py, pw, 492);
+    const right = scanned ? `${scanned.name} · asymmetry ${scanned.score} · ${objectLevel}` : 'Cambridge v Oxford';
+    const y = frontTop(ctx, x0, x1, py + 14, 34, right.toUpperCase());
     const won = st.won;
     const margin = won ? `by ${(COURSE_M - st.oxMAtFinish).toFixed(0)} m` : `by ${(st.camFinishT - st.oxFinishT).toFixed(1)} s`;
-    ctx.fillText(`${won ? 'Cambridge win' : 'Oxford win'} ${margin}`, w / 2, py + 54);
-    ctx.fillStyle = '#ffe2a6'; ctx.font = 'italic 600 20px system-ui, sans-serif';
-    ctx.fillText(won ? 'You should join the team!' : 'You should consider another sport.', w / 2, py + 88);
-    ctx.fillStyle = '#f28dbd'; ctx.font = '700 24px system-ui, sans-serif';
-    ctx.fillText(`Points ${st.points} / 100`, w / 2, py + 124);
-    if (scanned) {                                     // the object you rowed, top right of the card
-      ctx.textAlign = 'right'; ctx.fillStyle = '#ffe2a6'; ctx.font = '600 13px system-ui, sans-serif';
-      ctx.fillText(`${scanned.name} · asymmetry ${scanned.score} · ${objectLevel}`, px0 + pw - 18, py + 24);
-      if (objectPicReady()) {
-        const ph = 40, pwid = Math.min(150, (ph * objectPic.naturalWidth) / objectPic.naturalHeight);
-        ctx.drawImage(objectPic, px0 + pw - 18 - pwid, py + 32, pwid, (pwid * objectPic.naturalHeight) / objectPic.naturalWidth);
-      }
-      ctx.textAlign = 'center';
-    }
-    drawMap(ctx, px0 + 20, py + 140, pw - 40, 180, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
+    ctx.fillStyle = INK; ctx.font = FONT.result;
+    ctx.fillText(`${won ? 'Cambridge win' : 'Oxford win'} ${margin}`, w / 2, y + 46);
+    ctx.fillStyle = GREY; ctx.font = FONT.stand;
+    ctx.fillText(won ? 'You should join the team!' : 'You should consider another sport.', w / 2, y + 74);
+    ctx.fillStyle = PINK; ctx.font = FONT.points;
+    ctx.fillText(`Points ${st.points} / 100`, w / 2, y + 106);
+    drawMap(ctx, x0, y + 120, x1 - x0, 170, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';
-    ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, py + 352);
-    ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#c9ccc4';
-    ctx.fillText(`Straight ${st.straight} / 100  ×  ${asymMult.toFixed(2)} for asymmetry ${asymScore}  ·  ${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  R to row again`, w / 2, py + 380);
-    // Next button
-    nextBtn.w = 150; nextBtn.h = 42; nextBtn.x = w / 2 - nextBtn.w / 2; nextBtn.y = py + 398;
-    ctx.fillStyle = '#c23d7c';
-    ctx.beginPath(); ctx.roundRect(nextBtn.x, nextBtn.y, nextBtn.w, nextBtn.h, 10); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px system-ui, sans-serif'; ctx.textBaseline = 'middle';
-    ctx.fillText('Next  →', w / 2, nextBtn.y + nextBtn.h / 2 + 1);
-    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = INK; ctx.font = FONT.bodyIt;
+    ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, y + 316);
+    ctx.font = FONT.small; ctx.fillStyle = GREY;
+    ctx.fillText(`Straight ${st.straight} / 100  ×  ${asymMult.toFixed(2)} for asymmetry ${asymScore}  ·  ${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  R to row again`, w / 2, y + 340);
+    // Next button: ink, square, spaced capitals (as the main page's)
+    nextBtn.w = 150; nextBtn.h = 42; nextBtn.x = w / 2 - nextBtn.w / 2; nextBtn.y = y + 356;
+    ctx.fillStyle = INK; ctx.fillRect(nextBtn.x, nextBtn.y, nextBtn.w, nextBtn.h);
+    ctx.fillStyle = PAPER; ctx.font = FONT.btn; ctx.textBaseline = 'middle'; ctx.letterSpacing = '2px';
+    ctx.fillText('NEXT  →', w / 2 + 1, nextBtn.y + nextBtn.h / 2 + 1);
+    ctx.letterSpacing = '0px'; ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
   }
 
@@ -748,8 +774,8 @@ function depthAt(Z) {
 }
 
 function drawLoading(ctx, w, h) {
-  ctx.fillStyle = '#0b1418'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = st.error ? '#ffb0a0' : '#c9ccc4'; ctx.font = '18px system-ui, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = st.error ? RED_INK : INK; ctx.font = FONT.load; ctx.textAlign = 'center';
   ctx.fillText(st.error || 'Loading the river…', w / 2, h / 2);
   ctx.textAlign = 'left';
 }

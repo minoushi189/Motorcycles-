@@ -227,7 +227,7 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   }
 
   const boat = {
-    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, blades3d: null,
+    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, tagBX: 0, tagBY: 0, blades3d: null,
     phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0, wakeRun: 0, wakeDrift: 0,
     reflColor: '#dfe3e2',   // the hull's colour in its reflection (main.js sets the 3D model's)
     halfLen: HALF_L,        // bow to centre (m, before BOAT_SCALE): a scanned object's is its own
@@ -313,7 +313,8 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
       B = boat; setAxes(boat.yaw);
       drawWake(ctx, wake, wakeNext);
       drawWater(ctx, puddles, refl, waterN, waterF);
-      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
+      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tags
+      P(tagU, 3.9, 0); boat.tagBX = PX; boat.tagBY = PY;     // on the water just past the near blades (below the boat)
     },
     // Splash droplets, in front of everything.
     drawDrops(ctx) {

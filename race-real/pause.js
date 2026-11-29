@@ -8,23 +8,22 @@
 //   pause.set(on)                 pause / resume
 //   pause.showButton(on)          the button: shown while racing (cheap to call every frame)
 const CSS = `
-#rp-btn{position:fixed;left:16px;top:16px;z-index:5;width:44px;height:44px;border-radius:50%;padding:0;display:grid;
-  place-items:center;background:rgba(214,236,250,0.55);border:1px solid rgba(143,196,230,0.7);cursor:pointer;
-  box-shadow:0 4px 14px rgba(0,0,0,0.25);transition:opacity .3s,background .15s}
-#rp-btn:hover{background:rgba(214,236,250,0.92)}
+#rp-btn{position:fixed;left:16px;top:16px;z-index:5;width:44px;height:44px;padding:0;display:grid;place-items:center;
+  background:#f5f1e6;border:2px solid #141414;cursor:pointer;box-shadow:4px 5px 0 rgba(0,0,0,0.28);transition:opacity .3s,background .15s}
+#rp-btn:hover{background:#fffdf6}
 #rp-btn[hidden]{display:none}
 #rp-veil{position:fixed;inset:0;z-index:7;display:grid;place-items:center;background:rgba(5,12,15,0.45)}
 #rp-veil[hidden]{display:none}
-#rp-panel{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:20px 22px;border-radius:14px;
-  background:rgba(11,20,24,0.95);color:#e8ece6;font:14px/1.4 system-ui,sans-serif;border:1px solid #2c3a40;
-  box-shadow:0 8px 30px rgba(0,0,0,0.45)}
-#rp-panel h2{margin:0 0 4px;font-size:24px}
-#rp-panel p{margin:4px 0 8px;color:#9fb0a8;font-size:13px}
+#rp-panel{width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:18px 22px 20px;background:#f5f1e6;color:#141414;
+  font:15px/1.45 Georgia,"Times New Roman",serif;box-shadow:6px 7px 0 rgba(0,0,0,0.3)}
+#rp-panel h2{margin:0 0 6px;padding-bottom:6px;font:900 30px Georgia,"Times New Roman",serif;border-bottom:3px double #141414}
+#rp-panel p{margin:6px 0 8px;color:#5f5a50;font-style:italic;font-size:14px}
 #rp-panel .row{display:flex;gap:10px;margin-top:16px}
-#rp-panel button{flex:1;font:600 15px system-ui,sans-serif;color:#0f2a3a;background:#d6ecfa;border:1px solid #8fc4e6;
-  border-radius:999px;padding:10px 16px;cursor:pointer}
+#rp-panel button{flex:1;font:700 14px "Helvetica Neue",Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;
+  color:#f5f1e6;background:#141414;border:2px solid #141414;padding:11px 16px;cursor:pointer}
+#rp-panel button:hover{background:#f5f1e6;color:#141414}
 `;
-const ICON = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" y="1" width="5" height="16" rx="1" fill="#0f2a3a"/><rect x="10" y="1" width="5" height="16" rx="1" fill="#0f2a3a"/></svg>';
+const ICON = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" y="1" width="5" height="16" rx="1" fill="#141414"/><rect x="10" y="1" width="5" height="16" rx="1" fill="#141414"/></svg>';
 
 export function createPause({ settings, onPause = () => {}, onResume = () => {} }) {
   let paused = false, btnShown = false;
