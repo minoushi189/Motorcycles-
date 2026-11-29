@@ -29,14 +29,12 @@ const IOU = 0.5;                   // non-maximum suppression overlap
 const MAX_DETS = 5;
 const MAX_FPS = 20;                // frames processed per second at most: plenty for ~2 s strokes, less heat and memory
 const DEBUG = new URLSearchParams(location.search).has('debug');
-// Crash guard: iOS kills a page that uses too much memory, and Safari reloads it ("A problem repeatedly occurred").
-// While running, the page stamps RUN_KEY every few seconds and clears it on a normal exit; finding a fresh stamp at
-// load means the last run died, so this run uses the CPU engine (wasm). ?ep=wasm / ?ep=webgpu forces an engine.
-const RUN_KEY = 'pulfrich.broomRunning', ROT_KEY = 'pulfrich.broomRot';
+// Engine: the CPU (WebAssembly) by default. WebGPU is faster but on an iPhone its memory grew until iOS killed the tab
+// after ~20 s ("A problem repeatedly occurred"), so it runs only when asked for with ?ep=webgpu.
+const ROT_KEY = 'pulfrich.broomRot';
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } } };
-const crashed = Date.now() - Number(store.get(RUN_KEY) || 0) < 30000;
-const forcedEp = new URLSearchParams(location.search).get('ep');
+const wantGpu = new URLSearchParams(location.search).get('ep') === 'webgpu';
 
 ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime-web-1.30.0/', import.meta.url).href;
 ort.env.wasm.numThreads = 1;       // GitHub Pages can't enable cross-origin isolation, so no wasm threads
@@ -75,8 +73,8 @@ let lastOut = null, busy = false, frames = 0, fps = 0, fpsT = performance.now(),
 const tracker = new Tracker({ confidence: CONF });
 
 // ---------- model ----------
-// WebGPU on a real GPU, else WebAssembly. A software GPU (SwiftShader) is slower than wasm, and a broken WebGPU can stall
-// instead of failing, so it gets a time limit.
+// WebAssembly; with ?ep=webgpu, WebGPU on a real GPU (a software GPU, SwiftShader, is slower than wasm, and a broken
+// WebGPU can stall instead of failing, so it gets a time limit), falling back to wasm.
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))]);
 async function realGpu() {
   try {
@@ -85,9 +83,7 @@ async function realGpu() {
   } catch { return false; }
 }
 async function loadModel() {
-  const eps = forcedEp === 'wasm' || forcedEp === 'webgpu' ? [forcedEp]
-    : crashed ? ['wasm']
-    : (await realGpu()) ? ['webgpu', 'wasm'] : ['wasm'];
+  const eps = wantGpu && (await realGpu()) ? ['webgpu', 'wasm'] : ['wasm'];
   for (const ep of eps) {
     try {
       session = await withTimeout(ort.InferenceSession.create(MODEL, { executionProviders: [ep], graphOptimizationLevel: 'all' }),
@@ -270,8 +266,7 @@ setInterval(() => {
   const det = !session ? 'loading the broomhead model…'
     : probing ? '<b class="bad">finding which way up: show the broomhead</b>'
     : seen ? 'broomhead seen' : '<b class="bad">no broomhead in view</b>';
-  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'}${crashed && backend === 'wasm' && !forcedEp ? ', safe mode after a crash' : ''}) · turned ${rot}°`;
-  if (session && stream) store.set(RUN_KEY, String(Date.now()));       // crash guard: still alive
+  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'}) · turned ${rot}°`;
 }, 1000);
 
 // ---------- camera ----------
@@ -327,9 +322,6 @@ rotBtn.addEventListener('click', () => {
   store.set(ROT_KEY, String(rot));
   tracker.resetMotion();
 });
-// a normal exit (page closed, reloaded or put away) is not a crash
-addEventListener('pagehide', () => store.set(RUN_KEY, null));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.set(RUN_KEY, null); });
 
 $('flip').addEventListener('click', async () => {
   facing = facing === 'environment' ? 'user' : 'environment';

@@ -60,7 +60,7 @@ objects sit at the screen plane. How to run: README.md.
   the detector. Design: architecture.md.
   Broom mode (pair.html: Broom, link adds &mode=broom; index.html then loads tracker/broom-phone.js): the team's YOLO11n
   broomhead detector (tracker/models/broomhead-320.onnx, exported from the brooomstick branch's
-  weights/broomhead_still) runs ON THE PHONE with onnxruntime-web (WebGPU on a real GPU, else wasm), tracked by
+  weights/broomhead_still) runs ON THE PHONE with onnxruntime-web (CPU/wasm by default; WebGPU with &ep=webgpu, which crashed Safari on an iPhone), tracked by
   tracker/broom_track.js (port of broom_track.py; node tracker/test_broom_track.mjs). It streams every frame's box
   ({type:'broom'}); pair.html draws it live and logs it through server.py for calibration. No strokes from it yet.
 - pendulum/: a ball swinging flat left-right looks like it swings in a circle through the lens (arrows: size/speed, H).
