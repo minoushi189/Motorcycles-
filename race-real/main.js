@@ -69,10 +69,12 @@ const farRate = () => settings.game.farRate / 60;
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
 const OX_MAX_Z = BUOY_LINES[0] - 0.2 - BOAT_SCALE * BLADE_REACH;   // Oxford's far blades just short of the buoys
 const OX_MIN_Z = Z_NEAR_LIMIT + 0.2 + BOAT_SCALE * BLADE_REACH;    // ... or of the camera's bank
-// Bumps: the simulated hull loses most of its speed and is knocked away from the limit (physics-boat.js), drags while
-// it scrapes along the bank or the buoys, and gathers speed again only as fast as the crew can row it up. The speed
-// the race uses is averaged over about a stroke, so the river's depth never jumps.
-const SCRAPE_DRAG = 0.9;           // fraction of the speed lost per second while scraping along a limit
+// Bumps: an impact in the physics (physics-boat.js collide: the hull bounces off with TUNE.restitution of its speed
+// into the limit and swings away from it, and friction takes some forward speed), a little drag while it scrapes along
+// the bank or the buoys, and the crew rows it back up to speed. The speed the race uses is averaged over about a
+// stroke, so the river's depth never jumps.
+const SCRAPE_DRAG = 0.3;           // fraction of the speed lost per second while scraping along a limit
+const BROADSIDE_YAW = (5 * Math.PI) / 180;   // below this heading the boat meets a limit side-on (contact mid-hull)
 const DECEL_PER_S = 2.2;           // Oxford: how fast its speed factor can fall
 const SPEEDK_MAX = 1.3;            // cap on Cambridge's speed factor (the river's depth) whatever the physics does
 const CONTACT_ZONE = 0.35;         // m: this close to a limit still counts as scraping along it
@@ -455,7 +457,16 @@ function checkLimits(dt) {
   const zMax = BUOY_LINES[0] - FAR_GAP - reach;
   const zMin = Z_NEAR_LIMIT + reach;
   const nearGap = eight.Z - zMin, farGap = zMax - eight.Z;
-  if (nearGap < 0 || farGap < 0) { eight.Z = nearGap < 0 ? zMin : zMax; pb.clampLateral(eight.Z - Z_PLAYER); }
+  if (nearGap < 0 || farGap < 0) {
+    // touching: hold it at the limit and resolve the impact in the physics (restitution + friction, physics-boat.js)
+    // at the point that touches: the end leading into the limit (the bow when heading into it, else the stern swings
+    // in), at the end blades or the hull's end, whichever reaches further; near the middle when side-on
+    const hit = nearGap < 0 ? 1 : -1;
+    eight.Z = hit > 0 ? zMin : zMax; pb.clampLateral(eight.Z - Z_PLAYER);
+    const end = CAM_BOAT.reach * c + CAM_BOAT.endSeat * sn >= CAM_BOAT.half * sn ? CAM_BOAT.endSeat : CAM_BOAT.half;
+    const lead = hit * eight.yaw < 0 ? 1 : -1;
+    pb.collide(hit, lead * Math.min(CAM_BOAT.half, end) * Math.min(1, Math.abs(eight.yaw) / BROADSIDE_YAW));
+  }
   shoveOxford(dt);
   const side = nearGap < CONTACT_ZONE ? 1 : farGap < CONTACT_ZONE ? -1 : 0;   // +1 bank, -1 buoys
   const racing = st.started && !st.finished;
@@ -469,8 +480,7 @@ function checkLimits(dt) {
   st.clearT = 0;
   if (!racing || !fresh || side * eight.yaw >= -0.005) return;
   st.bumps++; st.wasBumped = true;
-  pb.bump(side);
-  eight.bump(side);
+  eight.bump(side);                                      // the splash (the knock itself is pb.collide above)
   say(st.bumps === 3 || st.bumps === 6 ? 'many_bumps' : side > 0 ? 'hit_bank' : 'hit_buoys');
 }
 

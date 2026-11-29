@@ -10,7 +10,8 @@
 //   pb.update(dt, mode);              mode: 'wait' (before the start), 'race', 'paddle' (after the finish)
 //   pb.speedK, pb.yaw, pb.lateral     outputs, see update()
 //   pb.phaseNear, pb.phaseFar         stroke phases for the drawn/3D oars, in eight.js's cycle
-//   pb.bump(side), pb.scrape(dt, k)   contact with the bank (+1) or the buoys (-1); drag
+//   pb.collide(side, along)           an impact with the bank (+1) or the buoys (-1): restitution + friction
+//   pb.scrape(dt, k)                  drag (scraping along a limit, touching Oxford)
 //   pb.rateSpm, pb.farSpm, pb.turnResist   inputs read live (your measured rate, the far side's, the hull's grip)
 //
 // Mapping to the race:
@@ -44,7 +45,8 @@ export const TUNE = {
   paddleSpm: 20, paddlePower: 0.25,
   driftPower: 0.04,      // far-side power change per drift unit (-10..10); negative = stronger far side = towards you
                          // (drift 5 ≈ rowing 3 a minute off the far side's rate to hold your line)
-  bumpKeep: 0.25,        // fraction of the forward speed kept after a bump
+  restitution: 0.6,      // collisions with the bank / buoys: how much of the speed INTO the limit comes back out
+  friction: 0.3,         // ... and the friction there: forward speed lost = friction x the normal impulse (Coulomb)
 };
 const TIP = 0.12;                        // fraction of the drive spent moving the blades from frontstops to the catch
 const DRIVE = 0.36, WAIT = 0.93;         // eight.js's cycle: drive fraction, frontstops
@@ -168,13 +170,33 @@ export function createPhysicsBoat() {
     // The race keeps the boat inside its river: at a limit it moves the lateral origin so the engine's position and
     // the race's agree.
     clampLateral(raceLateral) { lat0 = sim.xc[1] - raceLateral / TUNE.latScale; out.lateral = raceLateral; },
-    // A knock against a limit (side +1 = the near bank, -1 = the buoys): the hull loses most of its forward speed and
-    // the bow is pushed away from the limit, through the engine (so it swings, not jumps).
-    bump(side) {
+    // A collision with a limit, resolved as a rigid-body impact at the point that touches. side +1 = the near bank
+    // (its face points +y, away from the camera), -1 = the buoys (face -y). along = where the touching point is, m
+    // from the centre along the hull (+ = towards the bow). If that point is moving into the limit, an impulse along
+    // the face's normal sends it back out at TUNE.restitution of its speed; because it acts off-centre it also swings
+    // the hull away (a bow that hits is pushed back off). Friction at the contact takes forward speed in proportion
+    // to that impulse (Coulomb), so a glancing touch costs little and a head-on hit a lot. Uses the engine's own mass,
+    // added mass and yaw inertia (pitch and roll are locked, so only sway, surge and yaw respond). No allocations.
+    // Returns the normal impulse (N·s), 0 if the point was already moving away.
+    collide(side, along) {
       const psi = sim.eul[0], cps = Math.cos(psi), sps = Math.sin(psi);
-      const u = sim.v[0] * cps + sim.v[1] * sps, m = sim.mass, k = 1 - TUNE.bumpKeep;
-      sim.applyImpulse(sim.xc[0], sim.xc[1], sim.xc[2], -m * u * k * cps, -m * u * k * sps, 0);
-      sim.applyImpulse(sim.xc[0] + 6 * cps, sim.xc[1] + 6 * sps, sim.xc[2], 0, side * m * 0.25, 0);
+      const rx = along * cps;                               // contact point from the centre of mass, world x
+      const vn = side * (sim.v[1] + sim.w[2] * rx);         // its speed along the face's normal (< 0: into the limit)
+      if (vn >= 0) return 0;
+      const MA = sim._MA, m = sim.mass, Izz = sim._Iw[8];
+      const a = m + MA[0], b = MA[1], d = m + MA[4], det = a * d - b * b;
+      const kYY = a / det, kXY = -b / det, kXX = d / det;   // inverse of the translational mass (with added mass)
+      const J = (-(1 + TUNE.restitution) * vn) / (kYY + (rx * rx) / Izz);
+      const Jy = side * J;
+      // friction: along the limit's face (world x), against the motion there, at most enough to stop it; applied at
+      // the centre (no yaw from it)
+      const u = sim.v[0];
+      const Jx = -Math.sign(u) * Math.min(TUNE.friction * J, Math.abs(u) / kXX);
+      sim.v[0] += kXX * Jx + kXY * Jy;
+      sim.v[1] += kXY * Jx + kYY * Jy;
+      sim.qd[0] += (rx * Jy) / Izz;
+      sim.updateOmega();
+      return J;
     },
     // Scraping along a limit (or touching Oxford): extra drag, k = fraction of the speed lost per second.
     scrape(dt, k) {
