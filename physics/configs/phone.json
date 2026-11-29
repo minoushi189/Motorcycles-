@@ -1,0 +1,103 @@
+{
+  "asset": "phone",
+  "asset_params": {},
+  "title": "phone",
+  "scale": "fit",
+  "target_length": 15,
+  "orientation_deg": [
+    0,
+    0,
+    0
+  ],
+  "mass_model": {
+    "type": "shell",
+    "areal_density": 10
+  },
+  "ballast": null,
+  "water": {
+    "rho": 1000,
+    "g": 9.81,
+    "nu": 0.00000105
+  },
+  "hydro": {
+    "CpFront": 0.75,
+    "CpBack": 0.75,
+    "formFactor": 0.25,
+    "heaveZeta": 0.25,
+    "rollZeta": 0.06,
+    "surgeAddedFrac": 0.05,
+    "rollAddedFrac": 0.15,
+    "clarkeScale": 1
+  },
+  "dof": {
+    "yaw": true,
+    "pitch": false,
+    "roll": true
+  },
+  "crew": {
+    "max_rowers": 8,
+    "cox": true,
+    "rower_mass": 82,
+    "cox_mass": 55,
+    "seat_pitch": 1.45,
+    "min_deck_width": 0.36,
+    "max_deck_slope_deg": 30,
+    "deck_flat_tol": 0.25,
+    "grip_deg": 20,
+    "cg_height": 0.38,
+    "rigger_out": 0.45,
+    "pin_height": 0.12,
+    "oar_reach": 2.25,
+    "max_oar_slope_deg": 24,
+    "blade_area": 0.12,
+    "blade_cd": 1.8,
+    "peak_handle_force": 1100,
+    "inboard": 0.36,
+    "outboard": 1,
+    "catch_deg": -55,
+    "finish_deg": 35,
+    "slide": 0.75,
+    "first_seat_side": -1
+  },
+  "stroke": {
+    "ai_rate": 30,
+    "ai_power": 1
+  },
+  "dt": 0.0020833,
+  "look": {
+    "base": "#202428",
+    "tip": "#0c0e10",
+    "stem": "#3a3f45",
+    "speck": "#000000",
+    "speckAmt": 0
+  },
+  "camera": {
+    "offset": [
+      -1.5,
+      -24.5,
+      4.9
+    ],
+    "look": [
+      0.3,
+      0,
+      3.55
+    ],
+    "fov": 34
+  },
+  "render": {
+    "preroll": 25,
+    "duration": 10,
+    "fps": 30
+  },
+  "script": [
+    {
+      "t": -25,
+      "rate": 30,
+      "power": 1,
+      "offset": 0,
+      "steer": 2.5,
+      "steerD": 3,
+      "pump": 0
+    }
+  ]
+}
