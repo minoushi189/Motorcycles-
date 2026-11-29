@@ -2,6 +2,7 @@
 // pauses; the race freezes (main.js runs its frame with dt = 0) and a panel shows the Angular acceleration,
 // Responsiveness and Self-straightening sliders (the same saved dials as the S panel's, settings.js). Resume with its button, P or Esc;
 // Space stays a stroke, so it never resumes (a stroke while paused is ignored). The commentator's voice pauses too.
+// Exit game leaves the race for the main menu (the race isn't saved).
 //
 //   const pause = createPause({ settings, onResume });
 //   pause.paused                  true while paused
@@ -22,6 +23,8 @@ const CSS = `
 #rp-panel button{flex:1;font:700 14px "Helvetica Neue",Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;
   color:#f5f1e6;background:#141414;border:2px solid #141414;padding:11px 16px;cursor:pointer}
 #rp-panel button:hover{background:#f5f1e6;color:#141414}
+#rp-panel button.rp-exit{color:#141414;background:#f5f1e6}
+#rp-panel button.rp-exit:hover{background:#141414;color:#f5f1e6}
 `;
 const ICON = '<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><rect x="1" y="1" width="5" height="16" rx="1" fill="#141414"/><rect x="10" y="1" width="5" height="16" rx="1" fill="#141414"/></svg>';
 
@@ -43,10 +46,15 @@ export function createPause({ settings, onPause = () => {}, onResume = () => {} 
     <h2>Paused</h2>
     <p>Change how the boat answers your strokes, then carry on.</p>
     <div id="rp-dials"></div>
-    <div class="row"><button type="button" data-resume>Resume (P)</button></div></div>`;
+    <div class="row"><button type="button" class="rp-exit" data-exit>Exit game</button>
+      <button type="button" data-resume>Resume (P)</button></div></div>`;
   document.body.append(veil);
   const dials = settings.mountDials(veil.querySelector('#rp-dials'), ['turnBoost', 'responsiveness', 'straighten']);
   veil.querySelector('[data-resume]').addEventListener('click', () => set(false));
+  veil.querySelector('[data-exit]').addEventListener('click', () => {
+    try { speechSynthesis.cancel(); } catch { /* no speech */ }
+    location.href = '../';                                // the main menu, as the race's "Main menu" button
+  });
 
   function set(on) {
     if (on === paused) return;
