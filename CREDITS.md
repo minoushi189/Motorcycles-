@@ -7,6 +7,9 @@ Every open-source library, model and image used (CamHack rule).
 - Google MediaPipe tasks-vision 1.2.3 (vendor/mediapipe-tasks-vision-1.2.3/: JS bundle + wasm) and the Pose
   Landmarker lite model (tracker/models/pose_landmarker_lite.task): Apache 2.0, (c) Google LLC. https://mediapipe.dev
   Pose tracking for the rowing camera (tracker/).
+- onnxruntime-web 1.30.0 (vendor/onnxruntime-web-1.30.0/: ort.webgpu.bundle.min.mjs, ort-wasm-simd-threaded.asyncify
+  .mjs/.wasm, LICENSE.txt): MIT, (c) Microsoft Corporation. https://onnxruntime.ai Runs the broomhead detector on the
+  phone (tracker/broom-phone.js).
 - qrcode-generator 2.0.4 (vendor/qrcode-generator-2.0.4/), for the phone pairing QR code: MIT, (c) 2009 Kazuhiko Arase.
   "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 
@@ -15,6 +18,11 @@ Every open-source library, model and image used (CamHack rule).
   three.js examples (github.com/mrdoob/three.js, examples/textures/cube/Park2). Attribution required.
 - waternormals.jpg (assets/textures/water/), the water ripples: from the three.js examples
   (examples/textures/waternormals.jpg); three.js is MIT. The texture's own licence is not confirmed.
+
+## Models
+- Broomhead detector (tracker/models/broomhead-320.onnx): Ultralytics YOLO11n (AGPL-3.0, (c) Ultralytics,
+  https://github.com/ultralytics/ultralytics), fine-tuned by the team on our own broom footage (brooomstick branch,
+  tracker/weights/broomhead_still) and exported to ONNX at 320 px.
 
 ## Made by the team
 - 3D models of the coxed eight and the rower with its stroke animation (assets/models/eight.glb, rower.glb).
