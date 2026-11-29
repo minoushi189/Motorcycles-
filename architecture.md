@@ -49,13 +49,13 @@ computer need internet, not the same Wi-Fi.
   rowing (strokes are rare; hellos and heartbeats dominate).
 
 ## Race computer
-- `race-real/strokes.js` joins the room as `race`. Phone strokes go to the same handler as Space, so the rate-based
-  steering works unchanged. Between two phone strokes the rate uses the phone's own timestamps, so network delay
+- `race-real/strokes.js` joins the room as `race`. Phone strokes go to the same handler as Space (one stroke cycle of the
+  simulated near side, physics-boat.js; its power sets that stroke's blade force). Between two phone strokes the rate uses the phone's own timestamps, so network delay
   doesn't wobble it. `strokes.phone` is 'seen' / 'not-seen' / '' from the heartbeat, which drives the start card's
   "Phone camera connected" line.
 - `race-real/settings.js`: the settings panel (S, or the Settings button before the start and after the finish). The
-  phone's detector dials, and the game's: far side rate (30 /min), steering (rate difference for the full 30°, 12
-  /min), rate smoothing (50%) and phone strokes on/off. While it is open before the start, strokes only show in it
+  phone's detector dials, and the game's: far side rate (30 /min), turn resistance (the hull's yaw damping, 25%),
+  rate smoothing (50%) and phone strokes on/off. While it is open before the start, strokes only show in it
   (size, misses, your rate) and don't start the race.
 - `tracker/pair.html` shows the QR code (`SITE_URL/tracker/?room=<room>`) and the phone's status: connected, fps,
   rower in view, strokes, plus a dot that flashes on each stroke.

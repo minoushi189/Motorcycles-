@@ -7,11 +7,14 @@
 // shared/depth.js); velocityForDepth gives its screen speed, and everything else that is still in the water moves at
 // that speed scaled by distance (flat travelling scroll, as in the video).
 //
-// Rowing steers. You row the near side (Space or the phone camera: one stroke each); the far side rows by itself at a
-// steady rate (30 a minute; a dial in the settings, S). The boat turns towards the side that rows slower: row slower
-// than the far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
-// (higher, smaller). It starts side-on and turns up to 30° either way. Its blades bump the camera's bank or the
-// buoy line at the limits: a splash, and the boat slows for a few seconds (the river briefly gets shallower).
+// Rowing steers, through the boat physics engine (physics/, adapted in physics-boat.js): Cambridge's speed, heading
+// and sideways position come from a simulated hull, crew and oars, each blade pushing on the water through its drive.
+// You row the near side (Space or the phone camera: one stroke cycle each); the far side rows by itself at a steady
+// rate (30 a minute; a dial in the settings, S). The boat turns away from the side that pulls harder: row slower,
+// lighter or late and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster or harder and
+// it turns away (higher, smaller). It starts side-on; the cox's rudder stops it turning past about 30°. Its blades bump
+// the camera's bank or the buoy line at the limits: a splash, the hull loses most of its speed and is knocked away,
+// and it drags while it scrapes along (the river briefly gets shallower).
 //
 // The race: both crews wait at the start line; your first stroke starts it. Oxford rows a steady line further out at
 // OX_V, well below a clean Cambridge, and paces itself on you: it eases off when it is ahead and pushes when it is
@@ -38,6 +41,7 @@ import { createBoats3D } from './boats3d.js';
 import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 import { createCrash } from './crash.js';
+import { createPhysicsBoat } from './physics-boat.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
 const COURSE_M = 250;              // start line to finish line (course metres)
@@ -49,41 +53,37 @@ const OX_V = 4.0 * 0.7;            // Oxford's (m/s): 30% below its old 4.0, bef
 const OX_PACE = 0.35, OX_PACE_M = 15, OX_PACE_EASE = 0.2;   // EASE: change of the factor per second at most
 const OX_RATE = 0.45;              // Oxford's stroke rate at its base speed (27 a minute), more or less with its pace
 const CRASH_GAP_S = 1.2;           // a new crash needs this long since the last one
-const START_ACCEL_PER_S = 0.3;     // both crews: from standing still to cruising in about 3 s
+const START_ACCEL_PER_S = 0.3;     // Oxford: from standing still to cruising in about 3 s
 const PADDLE_SPEED = 0.3;          // easy paddling after the finish
 const HALF_LEN = 8.8 * BOAT_SCALE; // m from an eight's centre to its bow (Oxford; Cambridge's own: CAM_BOAT)
 // Running into Oxford shoves it sideways (away from Cambridge), and it eases back to its own line once clear. It costs
-// Cambridge a little speed while in contact (CLASH_SPEED: just slower than Oxford), far less than hitting a bank.
+// Cambridge a little speed while in contact (CLASH_DRAG), far less than hitting a bank.
 const CLASH_REACH = 2.2;           // m from a boat's centreline that counts for hitting the other boat: the inner oars
                                    // only, so the blade tips may pass over each other (the bank and buoys use the tips)
 const PUSH_PER_S = 2.5;            // m/s at most that a boat is moved by a shove (never a jump)
 const OX_RETURN_PER_S = 0.25;      // Oxford eases back to its line
-const CLASH_SPEED = 0.85;          // Cambridge's speed factor while touching Oxford: 3.8 m/s, Oxford rows 4.0
-// The far side's rate (strokes/s, 30 a minute by default) and the rate difference that gives the full 30° are dials
-// in the settings panel (settings.js, S), read live.
+const CLASH_DRAG = 0.25;           // fraction of Cambridge's speed lost per second while touching Oxford
+// The far side's rate (strokes/s, 30 a minute by default) and how readily the hull turns are dials in the settings
+// panel (settings.js, S), read live.
 const farRate = () => settings.game.farRate / 60;
-const MAX_YAW = (30 * Math.PI) / 180;
-const fullLockRate = () => settings.game.fullTurn / 60;
-const YAW_SPEED = (25 * Math.PI) / 180;     // rad/s the heading can change at most
-const V_LAT = 2.5;                 // m/s across the river at sin(yaw) = 1
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
 const OX_MAX_Z = BUOY_LINES[0] - 0.2 - BOAT_SCALE * BLADE_REACH;   // Oxford's far blades just short of the buoys
 const OX_MIN_Z = Z_NEAR_LIMIT + 0.2 + BOAT_SCALE * BLADE_REACH;    // ... or of the camera's bank
-// Bumps: the boat slows hard (eased over about 0.4 s, so the river's depth never jumps), stays slow while it
-// scrapes along the bank or the buoys, and only gathers speed again slowly once it is clear.
-const BUMP_SPEED = 0.15;           // speed factor right after a bump
-const SCRAPE_SPEED = 0.2;          // speed factor while still touching the limit
-const DECEL_PER_S = 2.2;           // how fast the speed factor can fall
-const ACCEL_PER_S = 0.11;          // how fast it can rise again: from a bump back to cruising takes about 8 s
+// Bumps: the simulated hull loses most of its speed and is knocked away from the limit (physics-boat.js), drags while
+// it scrapes along the bank or the buoys, and gathers speed again only as fast as the crew can row it up. The speed
+// the race uses is averaged over about a stroke, so the river's depth never jumps.
+const SCRAPE_DRAG = 0.9;           // fraction of the speed lost per second while scraping along a limit
+const DECEL_PER_S = 2.2;           // Oxford: how fast its speed factor can fall
+const SPEEDK_MAX = 1.3;            // cap on Cambridge's speed factor (the river's depth) whatever the physics does
 const CONTACT_ZONE = 0.35;         // m: this close to a limit still counts as scraping along it
 const CLEAR_BEFORE_BUMP_S = 1.0;   // be clear of the limit this long before touching it again is a new bump
 const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 
-// DRIFT: a steady pull on the boat's heading, -10..10 (0 = none). One unit acts like your side rowing one stroke a
-// minute slower (negative) or faster (positive) than it really is:
+// DRIFT: a steady pull on the boat's heading, -10..10 (0 = none): the far side rows a little harder (negative) or
+// softer (positive) than normal (physics-boat.js TUNE.driftPower):
 //   negative -> the boat drifts TOWARDS the camera (the near bank); row FASTER than the far side to hold your line
 //   positive -> the boat drifts AWAY from the camera (towards Oxford and the buoys); row SLOWER to hold your line
-// e.g. DRIFT = -4: row about 34 strokes a minute (not 30) to go straight. Override with ?drift=-4 in the URL.
+// Override with ?drift=-4 in the URL.
 const DRIFT = 0;
 const BLADE_REACH_EIGHT = 3.6;
 // Your boat (fleet.js: chosen on the main page, or the object just scanned): the Cambridge eight (asymmetry 20, a
@@ -121,6 +121,8 @@ const view = fullscreenCanvas('#0b1418');
 subscribe((m) => { if (m.type === 'config') location.reload(); });
 
 const eight = createEight({ Z: Z_PLAYER, X: X_PLAYER, crew: CREWS.cambridge });
+const pb = createPhysicsBoat();   // Cambridge's hull, crew and oars, simulated (reset() below, once settings exist)
+eight.ext = true;                 // its oars follow the simulated stroke phases
 const oxford = createEight({ Z: Z_OXFORD, X: 0, crew: CREWS.oxford, tagU: 7 });   // tag over its bow end
 const gull = createGull();
 const crash = createCrash();      // the sound and the burst when Cambridge runs into Oxford
@@ -136,10 +138,12 @@ const strokes = createStrokes(onStroke, farRate(), {
   onPhone: (m) => settings.onPhone(m),
 });
 settings.attach(strokes);
+pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+pb.reset(drift);
 
 const st = {
   ready: false, error: '', started: false, finished: false,
-  tRace: 0, speedK: 0, speedCap: 0, launching: false, scraping: false, bankZ: 0, gullTimer: 5,
+  tRace: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
   camM: 0, oxM: 0, oxK: 0, oxPace: 1, touching: false, lastCrashT: -99, oxFinishT: -1, camFinishT: -1, oxMAtFinish: 0, leader: 0, oxVisible: false, vis: 1,
   bumps: 0, clearT: 9, said: { half: false, final: false, close: false, goodStart: false },
   bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, won: false, driftT: 0, lastDriftLine: -99,
@@ -159,7 +163,7 @@ function openBoard() {
 }
 view.canvas.addEventListener('click', (e) => { if (overNext(e)) openBoard(); });
 view.canvas.addEventListener('mousemove', (e) => { view.canvas.style.cursor = overNext(e) ? 'pointer' : ''; });
-if (st.debug) window.raceDebug = { st, eight, oxford, strokes, path };   // ?debug: inspect from the console
+if (st.debug) window.raceDebug = { st, eight, oxford, strokes, path, pb };   // ?debug: inspect from the console
 
 // Layers: this 2D canvas (the river, behind), the 3D boats (boats3d.js, WebGL), then a 2D canvas in front for near
 // floating things, splashes, the gull and all text. If the 3D models or WebGL fail, the drawn boats are used.
@@ -206,7 +210,7 @@ function onStroke(power, info) {
   if (settings.isOpen && !st.started) return;
   if (!st.ready || st.finished) return;
   if (!st.started) startRace();
-  eight.stroke();
+  pb.stroke(power);
 }
 
 addEventListener('keydown', (e) => {
@@ -227,10 +231,9 @@ function say(event) {
 }
 
 function startRace() {
-  st.started = true; st.finished = false; st.tRace = 0; st.gullTimer = 7; st.launching = true;
+  st.started = true; st.finished = false; st.tRace = 0; st.gullTimer = 7;
   st.bumps = 0; st.scraping = false; st.clearT = 9; st.driftT = 0; st.lastDriftLine = -99; st.leader = 0;
   path.n = 0; path.idealZ = eight.Z; st.nextSampleM = 0; st.points = -1;
-  eight.nearAuto = false;
   say('race_start');
   st.said.half = st.said.final = st.said.close = st.said.goodStart = false;
   st.bigLead = 0; st.scrapeT = 0; st.straightT = 0; st.wasBumped = false; st.leadHistT = 0; st.leadHistN = 0;
@@ -239,8 +242,9 @@ function startRace() {
 function resetRace() {
   board.close(); nextBtn.w = 0;
   st.started = false; st.finished = false; st.subtitle = ''; st.introA = 1; commentary.reset();
-  st.camM = 0; st.oxM = 0; st.oxK = 0; st.oxPace = 1; st.touching = false; st.lastCrashT = -99; st.speedK = 0; st.speedCap = 0; st.oxFinishT = -1; st.camFinishT = -1;
-  eight.Z = Z_PLAYER; eight.yaw = 0; eight.phaseNear = eight.phaseFar = 0.93;
+  st.camM = 0; st.oxM = 0; st.oxK = 0; st.oxPace = 1; st.touching = false; st.lastCrashT = -99; st.speedK = 0; st.oxFinishT = -1; st.camFinishT = -1;
+  pb.farSpm = settings.game.farRate; pb.reset(drift);
+  eight.Z = Z_PLAYER; eight.yaw = 0; eight.extNear = eight.extFar = pb.phaseNear;
   oxford.phaseNear = oxford.phaseFar = 0.93; oxford.Z = Z_OXFORD; st.lastShoveT = -99;
   strokes.reset(farRate());  // the next stroke starts the race with your rate = the far side's
 }
@@ -251,7 +255,6 @@ function finishRace() {
   for (let i = 0; i < path.n; i++) { const e = path.z[i] - path.idealZ; sq += e * e; }
   const rms = path.n ? Math.sqrt(sq / path.n) : 0;
   st.points = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
-  eight.nearAuto = true;
   const marginM = COURSE_M - st.oxM, marginS = st.oxFinishT >= 0 ? st.tRace - st.oxFinishT : 0;
   say(st.won ? (marginM > 10 ? 'win_big' : 'win_close') : (marginS < 2 ? 'lose_close' : 'lose_big'));
 }
@@ -285,34 +288,20 @@ startLoop((dt, t, stats) => {
   if (st.started) st.tRace += dt;
   showBack(!st.started || st.finished);
 
-  // ----- steering: your stroke rate against the far side's -----
+  // ----- the physics: your strokes and the far side row the simulated hull -> speed, heading, sideways position -----
   const racing = st.started && !st.finished;
   eight.nearRate = strokes.rate;
-  let yawTarget = 0;
-  if (racing) {
-    // + you row faster -> the far side is slower -> turn away; the drift setting adds a steady pull
-    const diff = eight.nearRate - farRate() + drift / 60;
-    yawTarget = Math.max(-MAX_YAW, Math.min(MAX_YAW, (diff / fullLockRate()) * MAX_YAW));
-  }
-  const maxTurn = YAW_SPEED * dt;
-  const dy = yawTarget - eight.yaw;
-  eight.yaw += dy > maxTurn ? maxTurn : dy < -maxTurn ? -maxTurn : dy;
-  if (racing) eight.Z += V_LAT * Math.sin(eight.yaw) * st.speedK * dt;
-  else if (st.finished) eight.Z += (Z_PLAYER - eight.Z) * Math.min(1, 0.4 * dt);   // drift back to the middle
-  checkLimits(dt);
+  pb.rateSpm = strokes.rate * 60;
+  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+  pb.update(dt, !st.started ? 'wait' : st.finished ? 'paddle' : 'race');
+  eight.yaw = pb.yaw;
+  eight.Z = Z_PLAYER + pb.lateral;
+  checkLimits(dt);                                              // keeps the boat in the river (bumps, scraping)
+  if (st.scraping) pb.scrape(dt, SCRAPE_DRAG);
+  eight.extNear = pb.phaseNear; eight.extFar = pb.phaseFar;
 
-  // ----- constant cruising speed (slower for a moment after a bump) -> depth of the river -> its screen speed -----
-  // the cap drops on a bump, is held down while scraping, and otherwise climbs back slowly; the speed follows
-  // it down quickly (eased) and up at the cap's slow pace
-  if (!st.started) st.speedCap = 0;                              // waiting on the start line
-  else if (st.finished) st.speedCap = Math.min(st.speedCap, PADDLE_SPEED);
-  else if (st.scraping) st.speedCap = Math.min(st.speedCap, SCRAPE_SPEED);
-  else {
-    st.speedCap = Math.min(1, st.speedCap + (st.launching ? START_ACCEL_PER_S : ACCEL_PER_S) * dt);
-    if (st.speedCap >= 1) st.launching = false;
-  }
-  if (st.speedK > st.speedCap) st.speedK = Math.max(st.speedCap, st.speedK - DECEL_PER_S * dt * (0.25 + st.speedK - st.speedCap));
-  else st.speedK = st.speedCap;
+  // ----- speed (averaged over about a stroke) -> depth of the river -> its screen speed -----
+  st.speedK = Math.min(SPEEDK_MAX, pb.speedK);
   st.bankZ = CRUISE_DEPTH * st.speedK;
   const vBankPx = cmToPx(Math.abs(velocityForDepth(st.bankZ, cfg)), cfg);
   const vBoatWaterPx = vBankPx * (Z_BANK / eight.Z);
@@ -339,7 +328,7 @@ startLoop((dt, t, stats) => {
   oxford.X = (st.oxM - st.camM) * st.vis + CAM_HALF - HALF_LEN;   // course metres are at the bows
   oxford.speedK = st.oxK; eight.speedK = st.speedK;
 
-  eight.update(dt, !st.started ? 0 : st.finished ? 0.35 : farRate(), vBoatWaterPx);
+  eight.update(dt, 0, vBoatWaterPx);   // stroke phases from the physics (eight.ext)
   oxford.update(dt, !st.started ? 0 : st.oxFinishT >= 0 ? 0.35 : OX_RATE * (0.6 + 0.4 * st.oxPace), vBankPx * (Z_BANK / oxford.Z));
   crash.update(dt);
   updateScenery(dt, vBankPx);
@@ -452,7 +441,7 @@ function raceCommentary(dt, lead) {
   // stuck on the bank or the buoys, back to full speed, or a long straight run
   st.scrapeT = st.scraping ? st.scrapeT + dt : 0;
   if (st.scrapeT > 3) { st.scrapeT = -5; say('stuck_bank'); }
-  if (st.wasBumped && st.speedK > 0.98) { st.wasBumped = false; say('recovered'); }
+  if (st.wasBumped && st.speedK > 0.92) { st.wasBumped = false; say('recovered'); }
   st.straightT = off < 0.4 && Math.abs(eight.yaw) < 0.07 ? st.straightT + dt : 0;
   if (st.straightT > 12) { st.straightT = 0; say('straight_rowing'); }
 }
@@ -466,7 +455,7 @@ function checkLimits(dt) {
   const zMax = BUOY_LINES[0] - FAR_GAP - reach;
   const zMin = Z_NEAR_LIMIT + reach;
   const nearGap = eight.Z - zMin, farGap = zMax - eight.Z;
-  if (nearGap < 0) eight.Z = zMin; else if (farGap < 0) eight.Z = zMax;
+  if (nearGap < 0 || farGap < 0) { eight.Z = nearGap < 0 ? zMin : zMax; pb.clampLateral(eight.Z - Z_PLAYER); }
   shoveOxford(dt);
   const side = nearGap < CONTACT_ZONE ? 1 : farGap < CONTACT_ZONE ? -1 : 0;   // +1 bank, -1 buoys
   const racing = st.started && !st.finished;
@@ -480,8 +469,7 @@ function checkLimits(dt) {
   st.clearT = 0;
   if (!racing || !fresh || side * eight.yaw >= -0.005) return;
   st.bumps++; st.wasBumped = true;
-  st.speedCap = Math.min(st.speedCap, BUMP_SPEED);
-  st.launching = false;
+  pb.bump(side);
   eight.bump(side);
   say(st.bumps === 3 || st.bumps === 6 ? 'many_bumps' : side > 0 ? 'hit_bank' : 'hit_buoys');
 }
@@ -504,8 +492,8 @@ function shoveOxford(dt) {
     const moved = Math.abs(target - oxford.Z);
     oxford.Z = target;
     const left = overlap - moved;
-    if (left > 1e-4) eight.Z -= dir * Math.min(left, PUSH_PER_S * dt);
-    if (st.started && !st.finished) st.speedCap = Math.min(st.speedCap, CLASH_SPEED);   // small penalty, no bump
+    if (left > 1e-4) { eight.Z -= dir * Math.min(left, PUSH_PER_S * dt); pb.clampLateral(eight.Z - Z_PLAYER); }
+    if (st.started && !st.finished) pb.scrape(dt, CLASH_DRAG);   // small penalty, no bump
     if (st.started && !st.finished && st.tRace - st.lastShoveT > 8) { st.lastShoveT = st.tRace; say('crash_oxford'); }
     return;
   }
@@ -633,9 +621,9 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       st.hudA = st.started
         ? `${Math.max(0, COURSE_M - st.camM).toFixed(0)} m to go  ·  ${lead >= 0 ? 'ahead' : 'behind'} by ${Math.abs(lead).toFixed(1)} m`
         : 'Ready on the start line';
-      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${settings.game.farRate} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}°  ·  bumps ${st.bumps}  ·  drift ${drift}`;
+      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${settings.game.farRate} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}° (${pb.yawRate >= 0 ? '+' : ''}${((pb.yawRate * 180) / Math.PI).toFixed(1)}°/s)  ·  bumps ${st.bumps}  ·  drift ${drift}`;
     }
-    panel(ctx, 16, h - 76, 360, 60, true);
+    panel(ctx, 16, h - 76, 440, 60, true);
     ctx.fillStyle = '#e6e6e0'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillText(st.hudA, 30, h - 50);
     ctx.fillStyle = '#b9bcb4'; ctx.font = '13px system-ui, sans-serif'; ctx.fillText(st.hudB, 30, h - 28);
     if (st.subtitleT > 0) {
@@ -686,7 +674,7 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
 
   if (st.debug) {
     ctx.fillStyle = '#9aa'; ctx.font = '12px ui-monospace, monospace';
-    ctx.fillText(`FPS ${stats.fps}  slow frames ${stats.slowFrames}  river ${st.bankZ.toFixed(2)} cm  boat ${eight.Z.toFixed(1)} m ${((eight.yaw * 180) / Math.PI).toFixed(1)}°  strokes ${strokes.count}  drift ${drift}  gull ${gull.active ? gull.zCm.toFixed(1) : '-'} cm  px/cm ${cfg.pxPerCm}  delay ${cfg.eyeDelayMs} ms`, 16, 18);
+    ctx.fillText(`FPS ${stats.fps}  slow frames ${stats.slowFrames}  river ${st.bankZ.toFixed(2)} cm  boat ${eight.Z.toFixed(1)} m ${((eight.yaw * 180) / Math.PI).toFixed(1)}°  strokes ${strokes.count}  blades ${pb.nearForce.toFixed(0)} / ${pb.farForce.toFixed(0)} N  surge ${pb.surge.toFixed(2)} m/s  drift ${drift}  gull ${gull.active ? gull.zCm.toFixed(1) : '-'} cm  px/cm ${cfg.pxPerCm}  delay ${cfg.eyeDelayMs} ms`, 16, 18);
   }
 }
 
