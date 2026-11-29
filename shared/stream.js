@@ -1,6 +1,7 @@
-// Messages from the phone camera (tracker/) to the race, through Supabase Realtime Broadcast (free; project in
-// shared/supabase-config.js). Works wherever both pages have internet: the race on GitHub Pages or on the laptop, the
-// phone on any network. Nothing is stored: Broadcast only relays messages between pages joined to the same room.
+// Messages from a phone to the race, through Supabase Realtime Broadcast (free; project in shared/supabase-config.js).
+// The pipe for the phone's rowing measurements (no phone page uses it yet). Works wherever both pages have internet:
+// the race on GitHub Pages or on the laptop, the phone on any network. Nothing is stored: Broadcast only relays
+// messages between pages joined to the same room.
 //
 //   const link = joinRoom(room, { role: 'phone' });   link.send({ type: 'stroke', power, rateSpm });
 //   const link = joinRoom(room, { role: 'race', onMessage(m) {...} });
@@ -19,8 +20,8 @@ const ROOM_KEY = 'pulfrich-room';
 export const ROOM_RE = /^[a-z0-9]{4,32}$/;
 export const streamConfigured = !!(SUPABASE.url && SUPABASE.key);
 
-// This browser's room: one made once and remembered (localStorage), so the race and tracker/pair.html on the same
-// site share it, and the phone only has to scan the QR code once.
+// This browser's room: one made once and remembered (localStorage), so every page of the site in this browser shares
+// it; a phone joins it with the room in its link.
 export function getRoom() {
   try {
     let r = localStorage.getItem(ROOM_KEY);

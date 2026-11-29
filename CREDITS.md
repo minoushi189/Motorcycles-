@@ -4,11 +4,6 @@ Every open-source library, model and image used (CamHack rule).
 ## Libraries
 - three.js r186 (vendor/three-r186/: three.module.js, three.core.js, GLTFLoader, SkeletonUtils, BufferGeometryUtils,
   LICENSE): MIT, (c) 2010-2026 three.js authors. Renders race-real's 3D boats and rowers.
-- Google MediaPipe tasks-vision 1.2.3 (vendor/mediapipe-tasks-vision-1.2.3/: JS bundle + wasm) and the Pose
-  Landmarker lite model (tracker/models/pose_landmarker_lite.task): Apache 2.0, (c) Google LLC. https://mediapipe.dev
-  Pose tracking for the rowing camera (tracker/).
-- qrcode-generator 2.0.4 (vendor/qrcode-generator-2.0.4/), for the phone pairing QR code: MIT, (c) 2009 Kazuhiko Arase.
-  "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
 
 ## Images (assets/, used by race-real/ and pulfrich_towpath_v2/)
 - Park2 cube map (assets/park2/), the far bank, sky and reflections: Emil Persson ("Humus"), CC BY 3.0, via the

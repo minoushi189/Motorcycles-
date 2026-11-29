@@ -1,5 +1,5 @@
-// Single rowing strokes for race-real/: Space = one stroke, and the phone camera's strokes do the same (tracker/ on
-// the phone → shared/stream.js, Supabase Realtime → here; this browser's room is the one tracker/pair.html shows).
+// Single rowing strokes for race-real/: Space = one stroke, and {type:'stroke', power} messages from a phone do the
+// same (shared/stream.js, Supabase Realtime, this browser's room; no phone page sends them yet).
 // shared/input.js only gives a smoothed speed; here every stroke matters (it moves the near-side oars), so each
 // stroke is an event.
 //
@@ -25,7 +25,7 @@ export function createStrokes(onStroke, initialRate) {
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); stroke(0.7); }
   });
-  // the phone camera: strokes, and its 1 Hz heartbeat {fps, seen, strokes} for the start card
+  // a phone: strokes, and a 1 Hz heartbeat {type:'tracker', seen} for the start card
   let tracker = null, trackerAt = -1;
   joinRoom(getRoom(), {
     role: 'race',
