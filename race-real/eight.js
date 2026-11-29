@@ -221,6 +221,8 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
     nearAuto: true,      // before the race: the near side rows in time with the far side
     nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
     pending: 0,          // a stroke asked for that has not reached the catch yet
+    ext: false,          // true: both stroke phases come from outside (extNear/extFar: main.js, from the physics)
+    extNear: WAIT, extFar: WAIT,
     stroke() { boat.pending = 1; },
     // Splash along one side (+1 near, -1 far) when the blades hit the bank or the buoys.
     bump(side) { B = boat; setAxes(boat.yaw); catchSplash(side, 7); },
@@ -229,8 +231,10 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
       boat.t += dt;
       B = boat; setAxes(boat.yaw);
       const prevF = boat.phaseFar, prevN = boat.phaseNear;
-      boat.phaseFar = (boat.phaseFar + farRate * dt) % 1;
-      if (boat.nearAuto) {
+      if (!boat.ext) boat.phaseFar = (boat.phaseFar + farRate * dt) % 1;
+      if (boat.ext) {
+        boat.phaseFar = boat.extFar; boat.phaseNear = boat.extNear;
+      } else if (boat.nearAuto) {
         boat.phaseNear = boat.phaseFar; boat.pending = 0;
       } else if (boat.phaseNear >= WAIT && boat.phaseNear < WAIT + 1e-6 && !boat.pending) {
         // waiting at frontstops for your next stroke

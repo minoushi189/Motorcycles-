@@ -13,10 +13,19 @@ objects sit at the screen plane. How to run: README.md.
   WebGL layer between the 2D river and a 2D foreground layer, using the 2D camera's exact projection. Rowers play the
   model's Stroke clip at each side's stroke phase, oars follow the hands and feather, hulls wobble a little. Without
   WebGL the drawn eight (eight.js) is the fallback.
-- Rowing steers: you row the near side (one stroke per Space or phone-camera stroke), the far side rows itself at
-  30 a minute (a dial). Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). A faint dotted line on the water marks your
-  line. The blades bump the near bank or the buoy line at the limits and the boat slows. A DRIFT current (?drift=)
-  pulls the boat off its line.
+- Physics: Cambridge's speed, heading and sideways position come from the boat physics engine (physics/: per-triangle
+  hydrodynamics, rigid body, crew and oars; each blade catches, slips through the water and pushes on its pin, and
+  the yaw comes from the torque of those forces), adapted in race-real/physics-boat.js. The hull is a generated
+  17.6 m shell (also for object boats, which keep their own drawing and limits); roll is locked. Tunables in
+  physics-boat.js TUNE (nearForce 1.5 = your side pulls 50% harder, uRef, yawTrim, rudder limit, driftPower, restitution 0.6 + friction 0.3 for hits on the bank or buoys...); raceDebug.pb in ?debug. Oxford keeps a
+  simple steady model.
+- Rowing steers: you row the near side (each Space or phone-camera stroke is one stroke cycle; between strokes your
+  rowers hold at frontstops), the far side rows itself at 30 a minute (a dial). Row slower, lighter or late and the
+  boat turns towards the camera; faster or harder and it turns away; the cox's rudder caps the heading at about 30°.
+  Turn resistance (a dial) is the hull's yaw damping. A faint dotted line on the water marks your line. The blades
+  bump the near bank or the buoy line at the limits: a rigid-body impact at the touching point (bow, stern or end
+  blade) bounces the hull off with 60% of its speed into the limit and swings it away; friction takes forward speed
+  in proportion to the hit; a little drag while scraping. A DRIFT current (?drift=) makes the far side row a little harder or softer.
 - Race Oxford (dark blue, further out) over 250 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
   itself on you (eased): down to 65% when well ahead, up to 135% when well behind, still slower than a clean
   Cambridge (4.5 m/s). Touching Oxford (hulls and inner oars only) shoves it aside and slows you a little; the first
@@ -34,7 +43,7 @@ objects sit at the screen plane. How to run: README.md.
   events (start, bank/buoy hits, crashing into Oxford, lead changes, catching up, halfway, final stretch, close
   finish, result...). One line at a time: priorities, per-event cool-downs, waits for the voice to go quiet. H shows
   the line being spoken as a subtitle.
-- Files: main.js (race loop), camera.js (projection, distances), scenery.js (photo bank, water, buoys, floaters),
+- Files: main.js (race loop), physics-boat.js (the physics engine as Cambridge's boat), camera.js (projection, distances), scenery.js (photo bank, water, buoys, floaters),
   eight.js (boat state, stroke phases, drawn fallback), boats3d.js (3D boats), gull.js, course.js (start/finish
   lines, your line, map), strokes.js (Space + phone-camera strokes, stroke rate, the phone's status for the start
   card), settings.js (S: settings panel with the phone's detector dials and the game's rowing dials; test strokes
