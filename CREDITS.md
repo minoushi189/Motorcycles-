@@ -12,3 +12,7 @@ List every open-source library, model, sound and image used (CamHack rule).
 - Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code by
   the team (gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
 - Race commentary lines (race-real/commentary.json): written by the team, read by the browser's own speech voice.
+
+## Scan (scan/) and physics (physics/)
+- Object-boat physics engine (physics/): written by the team.
+- Outline finding (scan/outline.js) and the asymmetry test (scan/asymmetry.js): written by the team.

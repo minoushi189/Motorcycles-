@@ -73,11 +73,25 @@ const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 //   positive -> the boat drifts AWAY from the camera (towards Oxford and the buoys); row SLOWER to hold your line
 // e.g. DRIFT = -4: row about 34 strokes a minute (not 30) to go straight. Override with ?drift=-4 in the URL.
 const DRIFT = 0;
+// A scanned object (scan/: its asymmetry score and drift, saved in this browser) sets the current unless ?drift= is
+// given. ?object=none ignores it.
+const scanned = (() => {
+  if (new URLSearchParams(location.search).get('object') === 'none') return null;
+  try {
+    const o = JSON.parse(localStorage.getItem('pulfrich.object') || 'null');
+    return o && Number.isFinite(o.drift) && Number.isFinite(o.score) ? o : null;
+  } catch { return null; }
+})();
 const drift = (() => {
   const q = new URLSearchParams(location.search).get('drift');
   const n = q === null || q.trim() === '' ? NaN : Math.round(Number(q));
-  return Number.isFinite(n) ? Math.max(-10, Math.min(10, n)) : DRIFT;
+  if (Number.isFinite(n)) return Math.max(-10, Math.min(10, n));
+  return scanned ? Math.max(-10, Math.min(10, Math.round(scanned.drift))) : DRIFT;
 })();
+// its side photo, shown on the start and finish cards
+const objectPic = new Image();
+if (scanned?.picture) objectPic.src = scanned.picture;
+const objectPicReady = () => objectPic.complete && objectPic.naturalWidth > 0;
 
 // Points (0-100) for rowing straight: your path is sampled every metre down the course and compared with your starting line
 // (the distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
@@ -487,6 +501,8 @@ const INTRO = [
   { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: '#c9ccc4' },
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
+const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';
+if (scanned) INTRO.push({ text: `Your object: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
 if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
 
 function drawText(ctx, w, h, dt, stats, fwdSign) {
@@ -501,8 +517,13 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       for (let i = 0; i < INTRO.length; i++) mw = Math.max(mw, ctx.measureText(INTRO[i].text).width);
       st.introW = Math.ceil(mw) + 56;
     }
-    const bw = Math.min(w - 24, st.introW), bh = 70 + INTRO.length * 24, by = h * 0.1;
+    const pic = objectPicReady() ? 64 : 0;            // the scanned object's picture under the text
+    const bw = Math.min(w - 24, st.introW), bh = 70 + INTRO.length * 24 + (pic ? pic + 12 : 0), by = h * 0.1;
     panel(ctx, w / 2 - bw / 2, by, bw, bh);
+    if (pic) {
+      const pw = Math.min(bw - 40, (pic * objectPic.naturalWidth) / objectPic.naturalHeight);
+      ctx.drawImage(objectPic, w / 2 - pw / 2, by + bh - pic - 14, pw, (pw * objectPic.naturalHeight) / objectPic.naturalWidth);
+    }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, by + 46);
     ctx.font = '16px system-ui, sans-serif';
@@ -545,6 +566,15 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
     ctx.fillText(won ? 'You should join the team!' : 'You should consider another sport.', w / 2, py + 88);
     ctx.fillStyle = '#f28dbd'; ctx.font = '700 24px system-ui, sans-serif';
     ctx.fillText(`Points ${st.points} / 100`, w / 2, py + 124);
+    if (scanned) {                                     // the object you rowed, top right of the card
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffe2a6'; ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText(`${scanned.name} · asymmetry ${scanned.score} · ${objectLevel}`, px0 + pw - 18, py + 24);
+      if (objectPicReady()) {
+        const ph = 40, pwid = Math.min(150, (ph * objectPic.naturalWidth) / objectPic.naturalHeight);
+        ctx.drawImage(objectPic, px0 + pw - 18 - pwid, py + 32, pwid, (pwid * objectPic.naturalHeight) / objectPic.naturalWidth);
+      }
+      ctx.textAlign = 'center';
+    }
     drawMap(ctx, px0 + 20, py + 140, pw - 40, 180, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';
