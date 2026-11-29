@@ -27,6 +27,16 @@ const S = 320;                     // the model's input size (square, letterboxe
 const CONF = 0.45;                 // detections below this are dropped (broom_camera.py's default)
 const IOU = 0.5;                   // non-maximum suppression overlap
 const MAX_DETS = 5;
+const MAX_FPS = 20;                // frames processed per second at most: plenty for ~2 s strokes, less heat and memory
+const DEBUG = new URLSearchParams(location.search).has('debug');
+// Crash guard: iOS kills a page that uses too much memory, and Safari reloads it ("A problem repeatedly occurred").
+// While running, the page stamps RUN_KEY every few seconds and clears it on a normal exit; finding a fresh stamp at
+// load means the last run died, so this run uses the CPU engine (wasm). ?ep=wasm / ?ep=webgpu forces an engine.
+const RUN_KEY = 'pulfrich.broomRunning', ROT_KEY = 'pulfrich.broomRot';
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignore */ } } };
+const crashed = Date.now() - Number(store.get(RUN_KEY) || 0) < 30000;
+const forcedEp = new URLSearchParams(location.search).get('ep');
 
 ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime-web-1.30.0/', import.meta.url).href;
 ort.env.wasm.numThreads = 1;       // GitHub Pages can't enable cross-origin isolation, so no wasm threads
@@ -56,7 +66,10 @@ $('mode').textContent = link ? 'Broomhead samples go to the race laptop over the
 if (!link) $('go').hidden = true;
 
 let facing = 'environment', stream = null, session = null, backend = '', inputName = '', outputName = '';
-let rot = 0, probing = false, manualRot = false, probeN = 0;
+// the Rotate choice is remembered on this phone (it stays mounted the same way); no choice yet: probe for it
+const savedRot = Number(store.get(ROT_KEY));
+let rot = 0, probing = false, manualRot = [0, 90, 180, 270].includes(savedRot) && store.get(ROT_KEY) !== null, probeN = 0;
+if (manualRot) rot = savedRot;
 const probe = { 90: [], 270: [] };                 // best confidence per probed frame, for each candidate rotation
 let lastOut = null, busy = false, frames = 0, fps = 0, fpsT = performance.now(), inferMs = 0, seenAt = -1;
 const tracker = new Tracker({ confidence: CONF });
@@ -72,7 +85,9 @@ async function realGpu() {
   } catch { return false; }
 }
 async function loadModel() {
-  const eps = (await realGpu()) ? ['webgpu', 'wasm'] : ['wasm'];
+  const eps = forcedEp === 'wasm' || forcedEp === 'webgpu' ? [forcedEp]
+    : crashed ? ['wasm']
+    : (await realGpu()) ? ['webgpu', 'wasm'] : ['wasm'];
   for (const ep of eps) {
     try {
       session = await withTimeout(ort.InferenceSession.create(MODEL, { executionProviders: [ep], graphOptimizationLevel: 'all' }),
@@ -196,11 +211,13 @@ async function process(captureT) {
     const r = probing ? (probeN % 2 ? 270 : 90) : rot;
     prepare(r);
     const t0 = performance.now();
-    const out = (await session.run({ [inputName]: tensor }))[outputName];
-    lastOut = out;
+    const result = await session.run({ [inputName]: tensor });
+    const out = result[outputName];
     const ms = performance.now() - t0;
     inferMs = inferMs ? inferMs + (ms - inferMs) * 0.1 : ms;
     const dets = decode(out);
+    // free the output now (with WebGPU it holds GPU/wasm buffers); ?debug keeps the last one for checking
+    if (DEBUG) { lastOut?.dispose?.(); lastOut = out; } else out.dispose?.();
     if (probing) {
       probeResult(r, dets);
       ctx.drawImage(video, 0, 0, view.width, view.height);
@@ -227,8 +244,11 @@ async function process(captureT) {
   busy = false;
 }
 
+let lastRun = 0;
 function onFrame(now, meta) {
-  if (session && !busy && video.readyState >= 2) {
+  const due = performance.now() - lastRun >= 1000 / MAX_FPS - 4;
+  if (session && !busy && due && video.readyState >= 2) {
+    lastRun = performance.now();
     // the frame's capture time when the browser gives it, else its presentation time (both performance.now() ms)
     const t = (meta?.captureTime || meta?.expectedDisplayTime || now || performance.now()) / 1000;
     process(t);
@@ -250,7 +270,8 @@ setInterval(() => {
   const det = !session ? 'loading the broomhead model…'
     : probing ? '<b class="bad">finding which way up: show the broomhead</b>'
     : seen ? 'broomhead seen' : '<b class="bad">no broomhead in view</b>';
-  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'}) · turned ${rot}°`;
+  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'}${crashed && backend === 'wasm' && !forcedEp ? ', safe mode after a crash' : ''}) · turned ${rot}°`;
+  if (session && stream) store.set(RUN_KEY, String(Date.now()));       // crash guard: still alive
 }, 1000);
 
 // ---------- camera ----------
@@ -303,8 +324,12 @@ $('go').addEventListener('click', async () => {
 rotBtn.addEventListener('click', () => {
   manualRot = true; probing = false;
   rot = (rot + 90) % 360;
+  store.set(ROT_KEY, String(rot));
   tracker.resetMotion();
 });
+// a normal exit (page closed, reloaded or put away) is not a crash
+addEventListener('pagehide', () => store.set(RUN_KEY, null));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.set(RUN_KEY, null); });
 
 $('flip').addEventListener('click', async () => {
   facing = facing === 'environment' ? 'user' : 'environment';
@@ -313,7 +338,7 @@ $('flip').addEventListener('click', async () => {
 
 // for the laptop test page (?debug): the internals
 if (new URLSearchParams(location.search).has('debug')) window.broomDebug = { get session() { return session; }, get backend() { return backend; }, get fps() { return fps; }, get inferMs() { return inferMs; }, get rot() { return rot; }, get probing() { return probing; }, get probe() { return probe; }, top, tracker,
-  forceProbe() { manualRot = false; probe[90].length = 0; probe[270].length = 0; probeN = 0; probing = true; rot = 90; },
+  forceProbe() { manualRot = false; store.set(ROT_KEY, null); probe[90].length = 0; probe[270].length = 0; probeN = 0; probing = true; rot = 90; },
   // the last model input (PNG) and its k best raw candidates [score, cx, cy, w, h] in model pixels, for checking against Python
   input: () => pre.toDataURL('image/png'),
   raw(k = 10) {
