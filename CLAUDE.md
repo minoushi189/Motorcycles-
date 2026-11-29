@@ -1,52 +1,75 @@
 # Pulfrich Arcade (CamHack 2026, theme: Mismatch)
 
-A side-view 3D boat race. The judge holds a dark grey filter over ONE eye; that eye sees ~10-15 ms late, so anything
-moving SIDEWAYS on screen is seen in two places by the two eyes and the brain reads it as depth (the Pulfrich effect).
-Faster sideways motion = more depth; direction decides in front of or behind the screen; still objects look flat.
-Game mechanic: SPEED IS DEPTH. The judge rows (arm tracked by webcam, or Space key) to change their boat's speed and
-therefore its depth, to dodge hazards at different depths and beat Oxford's hoverboat, which breaks down every 10 s
-(stops moving → goes flat and sinks into the screen). A second screen shows "what's on screen" vs "what your brain builds".
+A side-view boat race that looks 3D through one dark grey filter. The eye behind the filter sees ~10-15 ms late, so
+anything moving SIDEWAYS on screen is seen in two places by the two eyes, and the brain reads that as depth (the
+Pulfrich effect). Faster sideways motion = more depth; the direction decides in front of or behind the screen; still
+objects sit at the screen plane. How to run: README.md.
+
+## The game (race-real/)
+- A coxed eight (Cambridge, pink) holds still at the screen plane while the photo bank, water, leaves, lily pads and
+  buoys stream past behind it at a constant speed (far waterline at CRUISE_DEPTH, through shared/depth.js).
+- Rowing steers: you row the near side (one stroke per Space or tracker 'stroke'), the far side rows itself at 30 a
+  minute. Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). The blades bump the
+  near bank or the buoy line at the limits and the boat slows. A DRIFT current (?drift=) pulls the boat off its line.
+- Race Oxford (dark blue, further out, a little slower than a clean Cambridge) over 250 m; your first stroke starts it.
+  Touching Oxford shoves it aside and slows you a little. A map (top right) shows both boats.
+- A seagull flies the other way every ~18 s and pops out in front of the screen.
+- Finish: points 0-100 for how straight you held your starting line (RMS from it), a map of your path, then
+  leaderboard (optional webcam photo + name), saved by server.py.
+- Cox: cox/cox.js speaks cox/lines.json lines (British speechSynthesis voice, subtitles, no repeats) on race_start,
+  win, lose, overtake_us, overtake_them, drifting_in, drifting_out, bump_bank, bump_buoys, clash_oxford. Persona:
+  overexcited Cambridge cox who despises Oxford; roast the rowing, never the person.
+- Files: main.js (race loop), camera.js (projection, distances), scenery.js (photo bank, water, buoys, floaters),
+  eight.js (boats and oars), gull.js, course.js (start/finish lines, map), strokes.js (Space + tracker strokes,
+  stroke rate), leaderboard.js, server.py (static files + leaderboard + phone relay), selfsigned.py (HTTPS cert),
+  watch.py (prints the live stroke stream), start-phone-camera.cmd (server with Windows Python).
+
+## Other pages
+- pendulum/: a ball swinging flat left-right looks like it swings in a circle through the lens (arrows: size/speed, H).
+- tracker/: rowing camera. MediaPipe Pose → tracker/rowing.js stroke detector → strokes. On a phone (opened from the
+  QR code on tracker/pair.html, ?k=<key>) it POSTs to server.py; on the laptop (no ?k=) it publishes on the
+  BroadcastChannel. Design: architecture.md.
+- race/: early prototype: three test boats at +4 / 0 / -4 cm and a player boat whose speed (Space) sets its depth.
+  Publishes 'race' for reveal/.
+- reveal/: second screen: left, what's on screen (flat); right, a top-down view of the perceived depths from the
+  'race' message.
+- calibrate/: placeholder page only (describes a bank-card size check and an eye-delay test; not built).
+- pulfrich_canal/, pulfrich_towpath_v2/: offline Python renderers for the demo videos (not used by the site).
 
 ## Hard rules
 - Plain JavaScript ES modules + HTML Canvas 2D. No build step, no frameworks, no paid APIs, no runtime network.
-- Hosted as static files (GitHub Pages or python3 -m http.server). Libraries/models saved in the repo.
-- SMOOTH MOTION IS EVERYTHING: requestAnimationFrame, time-based motion via shared/loop.js, no per-frame allocations in hot paths,
-  no heavy effects. Any dropped frame breaks the 3D. stats.slowFrames must stay at 0 in normal play. Never teleport an
-  object mid-screen; wrap off-screen only.
+- Static files plus race-real/server.py (Python standard library only). Libraries and models are saved in the repo
+  (vendor/, tracker/models/); credit them in CREDITS.md.
+- SMOOTH MOTION IS EVERYTHING: requestAnimationFrame, time-based motion via shared/loop.js, no per-frame allocations in
+  hot paths, no heavy effects. Any dropped frame breaks the 3D. stats.slowFrames must stay at 0 in normal play. Never
+  teleport an object mid-screen; wrap off-screen only. Pose detection runs on the phone, not the race laptop.
 - Depth is ONLY produced through shared/depth.js (velocityForDepth / depthForVelocity). Never hand-tune pixel speeds.
-- Sideways speed must change gradually (eased), otherwise depth jitters. Rowing input sets a target speed (shared/input.js).
+- Sideways speed must change gradually (eased), otherwise depth jitters.
 - Keyboard fallback always works (Space = one stroke).
-- Credit open source in CREDITS.md.
+- No text on the scene during the race (static text competes with the depth); HUD only on H.
 
-## Shared modules (Person A owns; others import, don't edit without asking)
+## Shared modules (used by every page; ask before changing)
 - shared/config.js: eyeDelayMs, viewDistCm, eyeGapCm, pxPerCm, filterEye; loadConfig/saveConfig (localStorage, try/catch).
-- shared/depth.js: gap/velocity/depth conversions, cm↔px. In front: gap = e·z/(D−z); behind: gap = e·|z|/(D+|z|); speed = gap/delay.
-  Filter on LEFT eye → leftward motion appears in front.
+- shared/depth.js: gap/velocity/depth conversions, cm↔px. In front: gap = e·z/(D−z); behind: gap = e·|z|/(D+|z|);
+  speed = gap/delay. Filter on LEFT eye → leftward motion appears in front. rightwardInFrontSign(cfg), selfTest(cfg).
 - shared/loop.js: startLoop(update(dt, t, stats)) with fps and slowFrames.
 - shared/canvas.js: fullscreenCanvas() (DPR-aware, F = fullscreen).
 - shared/channel.js: BroadcastChannel 'pulfrich' publish/subscribe between windows of the same browser.
-- shared/input.js: createRowingInput() → smoothed speed 0..1 from 'stroke' messages or Space.
-- shared/planner.js (to build): the "3D-to-2D motion compiler" (see below).
+- shared/remote.js: subscribeRemote(handler): messages from the phone via server.py (Server-Sent Events), delivered
+  to this page only; remoteStatus.phone = phone heartbeat in the last 3 s.
+- shared/input.js: createRowingInput() → eased speed 0..1 from strokes or Space (used by race/).
 
-## Messages (BroadcastChannel 'pulfrich')
-- tracker → race: {type:'stroke', power:0..1, rateSpm}
-- race → reveal: {type:'race', widthCm, objects:[{id, kind, xCm, zCm}], playerZ, oxfordStatus:'running'|'down', score} at 15 Hz
-- calibrate → all: {type:'config'} after saving (pages reload config)
-- race → cox (same page): call cox.say(event) directly
+## Messages
+BroadcastChannel 'pulfrich' (same browser):
+- tracker → race: {type:'stroke', power:0..1, rateSpm}; heartbeat {type:'tracker', fps, seen, strokes} at 1 Hz
+- race-real → reveal: {type:'race', widthCm, objects:[{id, kind, xCm, zCm}] (player, boat-water, far-bank, oxford,
+  gull), oxfordStatus, courseM, cambridgeM, oxfordM, playerZ, sceneryZ, boatDistM, yawDeg, bumps, drift, points,
+  score} at 15 Hz. race/ sends the same type with only {widthCm, objects:[{id, xCm, zCm}]}.
+- any page → all: {type:'config'} after saving config (pages reload it; race-real sends it when E switches the eye)
 
-## Path planner (the clever algorithm, Person A)
-Input: an object's desired depth over time z(t) plus constraints (stay on screen, max acceleration, smoothness).
-Output: an on-screen x(t) whose velocity gives that depth via velocityForDepth, choosing direction and wrap points so the
-object stays visible and moves smoothly. Use it for hazards (swans, barges, bridge piers), so their motion is mixed and
-depth is only readable with the lens. Optimise by sampling candidate paths and scoring smoothness + on-screen time.
-
-## Race design (Person B)
-- Side view from the towpath. Player boat: speed 0..1 → depth -3 cm (slow, behind) to +6 cm (fast, towards you).
-- Hazards at set depths (swan near, barge middle, bridge piers behind); collision only if depths overlap (±1 cm) and x overlaps.
-- Oxford hoverboat: perfect constant speed (fixed depth) 10 s running; 10 s down (stops → flat, sinks into screen, "REBOOTING 7").
-- 60 s race; score = distance × (1 − hits × 0.1) + 100 if ahead of Oxford. Finish: prompt "swap eyes" → everything flips.
-- Calm colours, high contrast bright objects on a dark background (the effect is strongest there).
-
-## Cox
-- cox/cox.js + cox/lines.json: pre-written lines by event, British speechSynthesis voice, subtitles, no repeats.
-- Persona: overexcited Cambridge cox, despises Oxford's hoverboat. Roast the rowing, never the person.
+server.py HTTP API (http://localhost:8000; `--lan` adds https://0.0.0.0:8443 for the phone):
+- POST /api/stroke: the 'stroke' / 'tracker' messages above. On :8443 only with ?k=<key> (new key each start).
+- GET /api/events: Server-Sent Events, every message POSTed to /api/stroke (read by shared/remote.js).
+- GET /api/pair: {lan, url, hint}: the phone's link for the QR code, looked up per request (localhost only).
+- GET/POST /api/leaderboard: entries in leaderboard/leaderboard.csv, photos in leaderboard/photos/ (localhost only).
+- :8443 serves only tracker/, vendor/, shared/; never leaderboard/ or dotfiles.
