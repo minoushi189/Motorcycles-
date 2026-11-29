@@ -27,8 +27,14 @@
     font: 700 16px "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase;
     background: var(--ink); color: var(--paper); border: 2px solid var(--ink); transition: background .15s, color .15s; }
   a.btn:hover { background: var(--paper); color: var(--ink); }
-  a.btn.ghost { background: transparent; color: var(--ink); }
-  a.btn.ghost:hover { background: var(--ink); color: var(--paper); }
+  /* the front-page story under the photo */
+  .story { margin: 10px 0 4px; }
+  .byline { margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--ink);
+    font: 700 11px "Helvetica Neue", Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--grey); }
+  .cols { columns: 2; column-gap: 28px; column-rule: 1px solid #c9c1ad; }
+  .cols p { margin: 0 0 .6em; font-size: 16px; line-height: 1.5; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  .cols p:first-child::first-letter { float: left; font-size: 3.6em; line-height: .82; font-weight: 900; padding: 4px 6px 0 0; }
+  .cols p.kicker { font-weight: 700; font-style: italic; break-inside: avoid; }
   .tip { text-align: center; font-style: italic; color: #333; margin: 0 0 16px; }
   .lens { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #6d6d6d; vertical-align: -1px; }
   nav { border-top: 1px solid var(--ink); padding-top: 10px; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 22px;
@@ -40,16 +46,16 @@
     border-bottom: 3px solid var(--ink); padding-bottom: 4px; }
   .fleet-head b { font: 800 13px "Helvetica Neue", Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
   .fleet-head span { font-style: italic; color: var(--grey); font-size: 14px; }
-  .fleet { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x proximity; }
-  .boat { position: relative; flex: none; width: 168px; scroll-snap-align: start; cursor: pointer; text-align: left;
+  .fleet { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; padding: 4px 0 10px; }
+  .boat { position: relative; min-width: 0; cursor: pointer; text-align: left;
     background: #fffdf6; border: 1px solid #b9b19c; padding: 8px; font: inherit; color: inherit; }
   .boat:hover { border-color: var(--ink); }
   .boat.on { border: 3px solid var(--ink); padding: 6px; }
   .boat .pic { height: 74px; display: grid; place-items: center; background: #ece6d6; overflow: hidden; }
   .boat .pic img { width: auto; height: auto; max-width: 100%; max-height: 100%; display: block; }
   .boat .pic.eight { background: url(assets/menu/race.jpg) 30% 84% / 330% auto no-repeat; }
-  .boat b { display: block; margin-top: 7px; font-size: 16px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .boat .score { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 600 12px "Helvetica Neue", Arial, sans-serif; color: #333; }
+  .boat b { display: block; margin-top: 7px; font-size: 16px; line-height: 1.15; overflow-wrap: anywhere; }
+  .boat .score { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; white-space: nowrap; font: 600 12px "Helvetica Neue", Arial, sans-serif; color: #333; }
   .lvl { padding: 1px 7px; color: #fff; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
   .lvl.Easy { background: #2e8b57; } .lvl.Medium { background: #b8860b; } .lvl.Hard { background: #b22234; }
   .boat .tick { position: absolute; top: 6px; right: 6px; background: var(--ink); color: var(--paper); font: 700 11px "Helvetica Neue", Arial, sans-serif;
@@ -59,8 +65,7 @@
   .boat:hover .del { display: block; }
   .boat.add { display: grid; place-items: center; text-align: center; text-decoration: none; border-style: dashed; }
   .boat.add .plus { font-size: 34px; line-height: 1; }
-  .boat.add b { white-space: normal; }
-  @media (max-width: 640px) { body { padding: 18px; } }
+  @media (max-width: 640px) { body { padding: 18px; } .cols { columns: 1; } }
 </style>
 </head>
 <body>
@@ -72,6 +77,17 @@
   <h2>Cambridge Row Into the Third Dimension</h2>
   <img class="hero" src="assets/menu/race.jpg" alt="Cambridge rowing alongside Oxford on a tree-lined river">
 
+  <article class="story">
+    <p class="byline">From our river correspondent · Cambridge</p>
+    <div class="cols">
+      <p>Oxford has turned our boats into bananas! As you might expect, bananas aren’t easy to row straight. But Oxford
+        doesn’t know our little secret: the harder a boat is to steer, the higher the score you’ll earn for keeping it
+        straight. Coordinate with your teammates, discover the perfect asynchronous rowing pattern, master your banana
+        boat, and overtake Oxford!</p>
+      <p class="kicker">It’s time to turn Oxford’s sabotage into Cambridge’s advantage!</p>
+    </div>
+  </article>
+
   <div class="fleet-head"><b>Choose your boat</b><span>The higher the asymmetry, the harder it is to row straight</span></div>
   <div class="fleet" id="fleet"></div>
 
@@ -80,20 +96,13 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15h20l-2.5 3.5h-15z"/><path d="M7 15l-3-8M13 15l-3-8M19 15l-3-8"/></svg>
       Race
     </a>
-    <a class="btn ghost" href="scan/">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
-      Scan an object
-    </a>
   </div>
 
   <p class="tip">Hold the grey lens <span class="lens"></span> over one eye, keep both eyes open.</p>
 
   <nav>
-    <a href="pendulum/">Pendulum</a>
-    <a href="calibrate/">Calibrate</a>
     <a href="reveal/" target="_blank">Second screen</a>
     <a href="tracker/pair.html" target="_blank">Phone camera</a>
-    <a href="race/">2D prototype</a>
   </nav>
 
 <script type="module">
