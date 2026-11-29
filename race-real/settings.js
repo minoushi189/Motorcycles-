@@ -14,6 +14,8 @@ export const GAME_DIALS = [
     help: 'The far side rows itself at this rate. Your rowers pull 50% harder, so you go straight well below it (about 23 against 30).' },
   { key: 'turnResist', label: 'Turn resistance', min: 5, max: 100, step: 5, def: 10, fmt: (v) => `${v}%`,
     help: 'How hard the water holds the hull on its heading (physics: the hull\'s yaw damping). Lower turns more for the same uneven stroke.' },
+  { key: 'responsiveness', label: 'Responsiveness', min: 0, max: 150, step: 10, def: 100, fmt: (v) => `${v}%`,
+    help: 'How quickly the boat answers your strokes: how soon and how far it turns, and how fast it gets up to speed. 0% = a real eight (slow and heavy), 100% = a lively game boat, 150% = twitchy.' },
   { key: 'rateSmoothing', label: 'Rate smoothing', min: 0, max: 80, step: 5, def: 50, fmt: (v) => `${v}%`,
     help: 'How much of your previous rate each new stroke keeps. More is steadier steering; less follows every stroke.' },
   { key: 'usePhone', label: 'Phone camera strokes', def: true,
@@ -37,12 +39,12 @@ const CSS = `
 #rs-panel a{color:#9fd0e0;margin-left:10px;font-size:13px}
 #rs-feed{display:flex;align-items:center;gap:8px;margin:6px 0;min-height:22px}
 #rs-dot{flex:none;width:14px;height:14px;border-radius:50%;background:#f28dbd;opacity:0;transition:opacity .45s}
-#rs-panel .dial{display:block;margin:10px 0}
-#rs-panel .dial-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-#rs-panel .dial-top b{flex:1;font-weight:600}
-#rs-panel .dial-top output{color:#9fe0b4;font-variant-numeric:tabular-nums}
-#rs-panel .dial input[type=range]{width:100%;margin:4px 0 0}
-#rs-panel .dial-help{display:block;color:#9fb0a8;font-size:12px;line-height:1.35}
+:is(#rs-panel,.rs-dials) .dial{display:block;margin:10px 0}
+:is(#rs-panel,.rs-dials) .dial-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+:is(#rs-panel,.rs-dials) .dial-top b{flex:1;font-weight:600}
+:is(#rs-panel,.rs-dials) .dial-top output{color:#9fe0b4;font-variant-numeric:tabular-nums}
+:is(#rs-panel,.rs-dials) .dial input[type=range]{width:100%;margin:4px 0 0}
+:is(#rs-panel,.rs-dials) .dial-help{display:block;color:#9fb0a8;font-size:12px;line-height:1.35}
 #rs-btn{position:fixed;left:16px;top:66px;z-index:5;padding:9px 16px;border-radius:999px;font:600 15px system-ui,sans-serif;
   color:#0f2a3a;background:rgba(214,236,250,0.92);border:1px solid #8fc4e6;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.3)}
 `;
@@ -93,7 +95,7 @@ export function createSettingsPanel({ onClose = () => {} } = {}) {
     if (on === open) return;
     open = on;
     el.hidden = !on;
-    if (on) refreshStatus();
+    if (on) { refreshStatus(); gameDials.refresh(); }
     else { document.activeElement?.blur?.(); onClose(); }
   }
 
@@ -125,6 +127,11 @@ export function createSettingsPanel({ onClose = () => {} } = {}) {
     get isOpen() { return open; },
     get game() { return game.values; },
     toggle,
+    // sliders for some of the game dials somewhere else (the pause panel), on the same saved values
+    mountDials(container, keys) {
+      container.classList.add('rs-dials');
+      return buildDials(container, GAME_DIALS.filter((d) => keys.includes(d.key)), game);
+    },
     showButton(on) { btn.hidden = !on; },
     attach(s) { strokes = s; },
     // a stroke the race counted (Space or the phone)

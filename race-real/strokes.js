@@ -74,5 +74,7 @@ export function createStrokes(onStroke, initialRate, { rateKeep = () => 0.5, use
     get link() { return link.status; },
     send(msg) { link.send(msg); },
     reset(r) { rate = r; last = -1; lastPhoneT = -1; count = 0; },
+    // after a pause: keep the rate, but don't count the pause as a long gap between two strokes
+    resume() { last = -1; lastPhoneT = -1; },
   };
 }

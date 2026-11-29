@@ -13,6 +13,7 @@
 //   pb.collide(side, along)           an impact with the bank (+1) or the buoys (-1): restitution + friction
 //   pb.scrape(dt, k)                  drag (scraping along a limit, touching Oxford)
 //   pb.rateSpm, pb.farSpm, pb.turnResist   inputs read live (your measured rate, the far side's, the hull's grip)
+//   pb.agility                         input read live: the Responsiveness dial, 0 = a real eight .. 1 = TUNE .. 1.5
 //
 // Mapping to the race:
 //  - Your side is the engine's player side (y < 0, towards the camera). Each stroke() starts one stroke cycle;
@@ -26,7 +27,7 @@
 //    would make the river's depth wobble). speedK = that / TUNE.uRef, so a clean race cruises at speedK 1.
 //  - Sideways: the engine's lateral position, scaled by TUNE.latScale into the race's river.
 //  - Roll is locked: nobody falls in (the race can't draw a capsize).
-//  - Agility (a game boat, livelier than a real eight): TUNE.yawGain makes the heading answer a stroke ~6x sooner,
+//  - Agility (a game boat, livelier than a real eight; all scaled by pb.agility): TUNE.yawGain makes the heading answer a stroke ~6x sooner,
 //    TUNE.turnAssist cancels part of the hull's yaw damping so an uneven stroke turns it about twice as far, and
 //    TUNE.surgeGain gets it up to speed sooner after the start or a bump (only below cruise, so the speed, and the
 //    river's depth, wobble no more than before).
@@ -114,6 +115,7 @@ export function createPhysicsBoat() {
     rateSpm: TUNE.farSpm,                                   // inputs, read every update
     farSpm: TUNE.farSpm,
     turnResist: TUNE.clarkeScale,
+    agility: 1,                                             // the Responsiveness dial: 0 = a real eight, 1 = TUNE's gains
     reset(drift = 0) {
       farPower = 1 - drift * TUNE.driftPower;
       sim = new Simulation({ ...CONFIG, mesh, hydro: { clarkeScale: out.turnResist }, stroke: { ai_rate: out.farSpm, ai_power: farPower } });
@@ -140,6 +142,9 @@ export function createPhysicsBoat() {
         sim.ai.rate = TUNE.paddleSpm; sim.ai.power = TUNE.paddlePower;
       } else { sim.ai.rate = out.farSpm; sim.ai.power = farPower; }
       const D = driveFrac(rateSpm);
+      // agility gains for this frame, scaled by the Responsiveness dial (0 = none, 1 = TUNE's values)
+      const ag = Math.max(0, out.agility);
+      const yawGain = 1 + (TUNE.yawGain - 1) * ag, turnAssist = TUNE.turnAssist * ag, surgeGain = 1 + (TUNE.surgeGain - 1) * ag;
       acc += Math.min(dt, 0.1);
       while (acc >= sim.dt) {
         if (!paddling) {
@@ -161,14 +166,14 @@ export function createPhysicsBoat() {
         const dU = sim.v[0] * cps + sim.v[1] * sps - u0;
         if (dU > 0 && u0 < TUNE.boostBelow * TUNE.uRef) {   // speeding up while still slow: the start, after a bump
           const g = Math.min(1, (TUNE.boostBelow * TUNE.uRef - u0) / (0.25 * TUNE.uRef));
-          const du = (TUNE.surgeGain - 1) * g * dU;
+          const du = (surgeGain - 1) * g * dU;
           sim.v[0] += du * cps; sim.v[1] += du * sps;
         }
         // yaw trim (rigging), and the cox's rudder beyond the heading limit: a spring-damper on the yaw rate
         const lim = (TUNE.maxYawDeg * Math.PI) / 180;
         const over = psi > lim ? psi - lim : psi < -lim ? psi + lim : 0;
-        const rudder = (over ? -TUNE.rudderK * over - TUNE.rudderC * sim.qd[0] : 0) + TUNE.turnAssist * sim.qd[0];
-        sim.qd[0] = q0 + TUNE.yawGain * (sim.qd[0] - q0 + TUNE.yawTrim * sim.dt) + rudder * sim.dt;
+        const rudder = (over ? -TUNE.rudderK * over - TUNE.rudderC * sim.qd[0] : 0) + turnAssist * sim.qd[0];
+        sim.qd[0] = q0 + yawGain * (sim.qd[0] - q0 + TUNE.yawTrim * sim.dt) + rudder * sim.dt;
         sim.updateOmega();
         acc -= sim.dt;
       }

@@ -42,6 +42,7 @@ import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 import { createCrash } from './crash.js';
 import { createPhysicsBoat } from './physics-boat.js';
+import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
 const COURSE_M = 250;              // start line to finish line (course metres)
@@ -140,12 +141,14 @@ const strokes = createStrokes(onStroke, farRate(), {
   onPhone: (m) => settings.onPhone(m),
 });
 settings.attach(strokes);
-pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+// Pause (its button while racing, or P): the race freezes and shows the Responsiveness slider (pause.js)
+const pause = createPause({ settings, onResume: () => strokes.resume() });
+pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
 pb.reset(drift);
 
 const st = {
   ready: false, error: '', started: false, finished: false,
-  tRace: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
+  tRace: 0, clock: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
   camM: 0, oxM: 0, oxK: 0, oxPace: 1, touching: false, lastCrashT: -99, oxFinishT: -1, camFinishT: -1, oxMAtFinish: 0, leader: 0, oxVisible: false, vis: 1,
   bumps: 0, clearT: 9, said: { half: false, final: false, close: false, goodStart: false },
   bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, won: false, driftT: 0, lastDriftLine: -99,
@@ -210,7 +213,7 @@ function showBack(on) {
 function onStroke(power, info) {
   settings.noteStroke(info);
   if (settings.isOpen && !st.started) return;
-  if (!st.ready || st.finished) return;
+  if (!st.ready || st.finished || pause.paused) return;
   if (!st.started) startRace();
   pb.stroke(power);
 }
@@ -284,17 +287,21 @@ startLoop((dt, t, stats) => {
   const { ctx, w, h } = view;
   if (!st.ready || !w || !h) { drawLoading(ctx, w, h); return; }
   if (w !== builtW || h !== builtH) rebuild();
+  // paused: the frame is drawn as it stands, nothing moves (the scene's own clock stops too)
+  if (pause.paused) dt = 0;
+  st.clock += dt; t = st.clock;
   const fwdSign = rightwardInFrontSign(cfg);   // +1: the eight faces right (lens on the right eye, as the video)
 
   // ----- clock -----
   if (st.started) st.tRace += dt;
   showBack(!st.started || st.finished);
+  pause.showButton(st.started && !st.finished);
 
   // ----- the physics: your strokes and the far side row the simulated hull -> speed, heading, sideways position -----
   const racing = st.started && !st.finished;
   eight.nearRate = strokes.rate;
   pb.rateSpm = strokes.rate * 60;
-  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
   pb.update(dt, !st.started ? 'wait' : st.finished ? 'paddle' : 'race');
   eight.yaw = pb.yaw;
   eight.Z = Z_PLAYER + pb.lateral;
