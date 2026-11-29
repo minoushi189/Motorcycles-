@@ -14,7 +14,7 @@ peak speed within 0.3% and position within about 1 px.
 
 ## YOLO version (needs trained weights)
 
-This prototype uses a single stationary, ground-mounted camera. It reports horizontal image motion in px/s, positive to the right. It needs custom YOLO weights for the single class `broomhead`. Footage, the generated dataset and the weights stay out of git (`datasets/`, `runs/`, `*.pt`); rebuild them with the steps below.
+This prototype uses a single stationary, ground-mounted camera. It reports horizontal image motion in px/s, positive to the right. It needs custom YOLO weights for the single class `broomhead`. Footage and the generated dataset stay out of git (`datasets/`, `runs/`, `recordings/`). Trained weights are committed in [`weights/`](weights/README.md): use `weights/broomhead_still/best.pt`. Other `*.pt` files stay ignored; rebuild or retrain with the steps below.
 
 ## Prepare and train YOLO11n
 
