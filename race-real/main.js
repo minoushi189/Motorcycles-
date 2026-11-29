@@ -32,7 +32,7 @@ import { createCommentary } from './commentary.js';
 import { cam, resizeCamera, yAt, Z_PLAYER, X_PLAYER, Z_OXFORD, Z_BANK, BUOY_LINES, Z_NEAR_LIMIT, FAR_GAP } from './camera.js';
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters, scenery } from './scenery.js';
 import { createEight, BOAT_SCALE, CREWS } from './eight.js';
-import { drawCourseLine, drawMap } from './course.js';
+import { drawCourseLine, drawMap, drawAimLine } from './course.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createBoats3D } from './boats3d.js';
 import { chosenBoat, EIGHT } from './fleet.js';
@@ -369,6 +369,7 @@ startLoop((dt, t, stats) => {
   drawBackground(ctx, t);
   drawCourseLine(ctx, (0 - st.camM) * st.vis + CAM_HALF, false, t);          // lines are at the bows' course metres
   drawCourseLine(ctx, (COURSE_M - st.camM) * st.vis + CAM_HALF, true, t);
+  drawAimLine(ctx, path.idealZ, scenery.waterM);   // your line: faint grey dots on the water
   const zSplit = eight.Z - 0.4;                      // floating things nearer than the boat are drawn over it
   drawFloaters(ctx, BUOY_LINES[0], 999, t);
   drawBuoyLine(ctx, 0, t);
@@ -376,7 +377,7 @@ startLoop((dt, t, stats) => {
   const oxPx = (cam.F * Math.abs(oxford.X)) / oxford.Z, oxHalfPx = (cam.F * (HALF_LEN + 3)) / oxford.Z;
   st.oxVisible = oxPx < w / 2 + oxHalfPx;
   if (boats3d) {
-    // 3D boats: their water (shadow, reflection, wake, puddles) on the river here, the models in the WebGL layer,
+    // 3D boats: their water (shadow, reflection) on the river here, the models in the WebGL layer,
     // and what is nearer than Cambridge on the front layer
     drawFloaters(ctx, zSplit, BUOY_LINES[0], t);
     if (st.oxVisible) oxford.drawWater(ctx);
@@ -580,7 +581,7 @@ function drawOxfordTag(ctx, w, fwdSign) {
 const INTRO = [
   { text: `Grey lens over your ${cfg.filterEye.toUpperCase()} eye (E to switch) · both eyes open`, color: '#c9ccc4' },
   { text: 'Press Space (or row to the phone camera) for each stroke of your pink rowers. Your first stroke starts the race.', color: '#c9ccc4' },
-  { text: 'Keep the boat on the line you start on: row faster or slower to correct it.', color: '#c9ccc4' },
+  { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: '#c9ccc4' },
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
 const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';

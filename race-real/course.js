@@ -50,6 +50,22 @@ export function drawCourseLine(ctx, X, finish, t) {
   }
 }
 
+// ---------- your line: a faint grey dotted line on the water ----------
+// Along the course at distance Z from the camera (your starting line, the one you are scored against). The dots are
+// fixed in the water, so they stream past with it (same flat travelling scroll as everything else); waterM = metres
+// of water travelled so far (scenery.waterM). Drawn in the world frame, before the boats.
+const AIM_STEP_M = 0.8, AIM_DOT_M = 0.13;
+export function drawAimLine(ctx, Z, waterM) {
+  const { F } = cam, cx = cam.w / 2;
+  const s = F / Z, y = yAt(Z), r = AIM_DOT_M * s;
+  const halfM = (cam.w / 2 + 2 * r) / s;                      // visible half-width in metres at this distance
+  let X = -halfM - ((((-halfM + waterM) % AIM_STEP_M) + AIM_STEP_M) % AIM_STEP_M);
+  ctx.fillStyle = 'rgba(222,226,228,0.55)';
+  for (; X < halfM; X += AIM_STEP_M) {
+    ctx.beginPath(); ctx.ellipse(cx + X * s, y, r, r * 0.35, 0, 0, TAU); ctx.fill();
+  }
+}
+
 // ---------- the course map ----------
 // Course along x (start -> finish, pointing the way the boats go on screen), river across: the far bank at the top,
 // the camera's bank at the bottom. Pink dot = Cambridge (you), dark blue = Oxford.
