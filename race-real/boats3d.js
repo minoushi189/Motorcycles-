@@ -9,7 +9,8 @@
 //     and slides its seat with it; odd seats (the near, starboard side) are mirrored so their hands sweep correctly;
 //   - each oar is turned on its swivel to point at its rower's hands, and tilted to the hands' height, which lifts
 //     the blade on the recovery and buries it on the drive; it feathers (turns flat) during the recovery;
-//   - a clipping plane at the waterline hides everything under the water (keel, fin, buried blades).
+//   - a clipping plane at the waterline hides everything under the water (keel, fin, buried blades, legs), except an
+//     object boat's own hull: that darkens gradually below the surface and fades into the river with depth.
 // Both hulls white. Cambridge: light-blue accents (sheer stripe, blades), pink near side (the rowers you control),
 // light-blue far side. Oxford: dark-blue accents (stripe, the model's navy blades) and the model's navy kit.
 // Each hull also wobbles a little (roll, pitch, heave), so it sits in the water rather than on rails.
@@ -37,6 +38,37 @@ const STRIPE = { cambridge: 0x7fb6d8, oxford: 0x1b2e66 };   // the accent along 
 const BLADE = { cambridge: 0x7fb6d8, oxford: null };          // null: keep the model's navy
 // Wobble (radians / metres): a slow roll from the water plus the crew's balance, a pitch with each stroke, and heave.
 const ROLL_WATER = 0.016, ROLL_CREW = 0.012, PITCH_STROKE = 0.007, HEAVE = 0.012;
+// An object hull under the water (metres below the surface): darker from just above it over DARK_M, towards the
+// river's colour, then see-through with depth so the river behind shows (FADE_FROM..FADE_TO, at most FADE_MAX).
+const DARK_M = 0.5, DARK_KEEP = 0.3, FADE_FROM = 0.1, FADE_TO = 1.5, FADE_MAX = 0.85;
+const RIVER_LIN = '0.012, 0.026, 0.024';                    // dark green-brown water, linear
+
+// Everything is clipped at the waterline (world y = 0) except materials marked underwater (below).
+const WATER_CLIP = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
+function clipUnderwater(obj) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (!m.userData.underwater) m.clippingPlanes = WATER_CLIP;
+  });
+}
+// A hull material that shows under the water: darker, then fading into the river (premultiplied alpha, so the 2D
+// river behind the see-through canvas shows through). World y is the waterline at 0, in metres x BOAT_SCALE.
+const f3 = (v) => v.toFixed(3);
+function underwater(m) {
+  m.userData.underwater = true;
+  m.clippingPlanes = null;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vWaterD;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      `#include <project_vertex>\n\tvWaterD = -(modelMatrix * vec4(transformed, 1.0)).y * ${f3(1 / BOAT_SCALE)};`);
+    sh.fragmentShader = 'varying float vWaterD;\n' + sh.fragmentShader
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+\tgl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * ${f3(DARK_KEEP)} + vec3(${RIVER_LIN}), smoothstep(-0.04, ${f3(DARK_M)}, vWaterD));`)
+      .replace('#include <premultiplied_alpha_fragment>', `#include <premultiplied_alpha_fragment>
+\t{ float a = 1.0 - ${f3(FADE_MAX)} * smoothstep(${f3(FADE_FROM)}, ${f3(FADE_TO)}, vWaterD); gl_FragColor *= vec4(vec3(a), a); }`);
+  };
+  m.customProgramCacheKey = () => 'underwater';
+  return m;
+}
 
 // Navy unisuit pixels in the rower's texture take a new colour (shading kept by the brightness ratio).
 function recolourKit(image, rgb) {
@@ -74,7 +106,7 @@ export async function createBoats3D() {
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];   // nothing under the water
+  renderer.localClippingEnabled = true;                     // nothing under the water but object hulls: WATER_CLIP
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xe4eef6, 0x3c4a42, 1.5));
@@ -168,6 +200,7 @@ export async function createBoats3D() {
     const coxMixer = new THREE.AnimationMixer(cox);
     coxMixer.clipAction(clip).play(); coxMixer.setTime(FINISH_T * 0.15);
     state.blades3d = new Float32Array(24);
+    clipUnderwater(group);
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY: WATER_Y });
   }
 
@@ -204,7 +237,7 @@ export async function createBoats3D() {
       body.add(place);
       model.traverse((o) => {
         if (!o.isMesh) return;
-        o.material = o.material.clone();
+        o.material = underwater(o.material.clone());
         if (o.material.metalness > 0.4) { o.material.metalness = 0.35; o.material.roughness = Math.max(0.3, o.material.roughness); }
       });
       body.updateMatrixWorld(true);
@@ -269,9 +302,9 @@ export async function createBoats3D() {
     geo.addGroup(0, sideCount, 1); geo.addGroup(sideCount, idx.length - sideCount, 0);
     geo.computeVertexNormals();
     const topTex = hull.top ? loadTex(hull.top) : null;
-    const topMat = new THREE.MeshStandardMaterial({ map: topTex, color: topTex ? 0xffffff : 0xd8c27a, roughness: 0.55, side: THREE.DoubleSide });
+    const topMat = underwater(new THREE.MeshStandardMaterial({ map: topTex, color: topTex ? 0xffffff : 0xd8c27a, roughness: 0.55, side: THREE.DoubleSide }));
     const sideTex = hull.side ? loadTex(hull.side) : topTex;
-    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, color: sideTex ? 0xffffff : 0xd8c27a, roughness: 0.5, side: THREE.DoubleSide });
+    const sideMat = underwater(new THREE.MeshStandardMaterial({ map: sideTex, color: sideTex ? 0xffffff : 0xd8c27a, roughness: 0.5, side: THREE.DoubleSide }));
     body.add(new THREE.Mesh(geo, [topMat, sideMat]));
     return { lift, deckZ };
   }
@@ -324,6 +357,7 @@ export async function createBoats3D() {
     }
     state.blades3d = new Float32Array(24);
     for (let i = 0; i < 8; i++) state.blades3d[3 * i + 2] = i < seats.length ? 0 : -1;   // -1: no rower at this seat
+    clipUnderwater(group);
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY,
       tag: new THREE.Vector3(0, deckZ + 1.5, 0) });
   }
