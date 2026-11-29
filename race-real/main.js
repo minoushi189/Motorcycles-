@@ -7,7 +7,7 @@
 // shared/depth.js); velocityForDepth gives its screen speed, and everything else that is still in the water moves at
 // that speed scaled by distance (flat travelling scroll, as in the video).
 //
-// Rowing steers. You row the near side (Space: one stroke each); the far
+// Rowing steers. You row the near side (Space or the phone camera: one stroke each); the far
 // side rows by itself at a steady FAR_RATE. The boat turns towards the side that rows slower: row slower than the
 // far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
 // (higher, smaller). It starts side-on and turns up to 30° either way. Its blades bump the camera's bank or the
@@ -132,7 +132,7 @@ const load3D = createBoats3D()
   .catch((e) => { console.warn('3D boats unavailable, drawing them instead:', e); });
 Promise.all([loadSceneryImages(), load3D]).then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
 
-// One stroke of the near side (Space). The first one starts the race.
+// One stroke of the near side (Space or the phone camera). The first one starts the race.
 function onStroke() {
   if (!st.ready || st.finished) return;
   if (!st.started) startRace();
@@ -488,6 +488,8 @@ const INTRO = [
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
 if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
+const PHONE_SEEN = 'Phone camera connected: row to start';
+const PHONE_NOT_SEEN = 'Phone camera connected, but it can\'t see the rower';
 
 function drawText(ctx, w, h, dt, stats, fwdSign) {
   ctx.textBaseline = 'alphabetic';
@@ -501,12 +503,18 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       for (let i = 0; i < INTRO.length; i++) mw = Math.max(mw, ctx.measureText(INTRO[i].text).width);
       st.introW = Math.ceil(mw) + 56;
     }
-    const bw = Math.min(w - 24, st.introW), bh = 70 + INTRO.length * 24, by = h * 0.1;
+    const ph = strokes.phone;                          // the phone camera's heartbeat (strokes.js)
+    const phoneLine = ph === 'seen' ? PHONE_SEEN : ph === 'not-seen' ? PHONE_NOT_SEEN : '';
+    const bw = Math.min(w - 24, st.introW), bh = 70 + (INTRO.length + (phoneLine ? 1 : 0)) * 24, by = h * 0.1;
     panel(ctx, w / 2 - bw / 2, by, bw, bh);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, by + 46);
     ctx.font = '16px system-ui, sans-serif';
     for (let i = 0; i < INTRO.length; i++) { ctx.fillStyle = INTRO[i].color; ctx.fillText(INTRO[i].text, w / 2, by + 78 + i * 24); }
+    if (phoneLine) {
+      ctx.fillStyle = phoneLine === PHONE_NOT_SEEN ? '#f2a08d' : '#9fe0b4';
+      ctx.fillText(phoneLine, w / 2, by + 78 + INTRO.length * 24);
+    }
     ctx.textAlign = 'left';
     ctx.globalAlpha = 1;
   }

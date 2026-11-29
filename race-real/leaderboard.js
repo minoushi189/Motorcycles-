@@ -1,6 +1,6 @@
 // After the race: type a name, save to the leaderboard, see the board.
 // Two boards:
-//  - online (race-real/online-board.js, Supabase), shared by everyone, when race-real/leaderboard-config.js is filled
+//  - online (race-real/online-board.js, Supabase), shared by everyone, when shared/supabase-config.js is filled
 //    in: names + scores only, so there's no photo step.
 //  - laptop (race-real/server.py): leaderboard/leaderboard.csv + leaderboard/photos/*.jpg on this computer, both
 //    git-ignored, with an optional webcam photo. Used when the online board isn't set up, or as the fallback when it

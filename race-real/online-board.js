@@ -1,12 +1,12 @@
 // The shared online leaderboard: Supabase's REST API (PostgREST) with plain fetch, no SDK.
-// Table and permissions: race-real/leaderboard.sql. Project URL and key: race-real/leaderboard-config.js.
+// Table and permissions: race-real/leaderboard.sql. Project URL and key: shared/supabase-config.js.
 // Names and scores only (no photos: those stay on the demo laptop). Only used between races, never in the frame loop.
-import { ONLINE_BOARD } from './leaderboard-config.js';
+import { SUPABASE } from '../shared/supabase-config.js';
 
 const TIMEOUT_MS = 6000;
 
 // null when not configured: the leaderboard then uses only race-real/server.py on the laptop.
-export const onlineBoard = ONLINE_BOARD.url && ONLINE_BOARD.key ? createOnlineBoard(ONLINE_BOARD) : null;
+export const onlineBoard = SUPABASE.url && SUPABASE.key ? createOnlineBoard(SUPABASE) : null;
 
 function createOnlineBoard({ url, key }) {
   const table = `${url.replace(/\/+$/, '')}/rest/v1/leaderboard`;
