@@ -19,9 +19,9 @@ import { scoreMesh, difficultyOf } from './asymmetry.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCALE = 50;                                    // as scan/: 1 cm of object -> 50 cm of boat
 const OBJECTS = [
-  { id: 'banana', name: 'Banana' },
+  { id: 'banana', name: 'Banana', score: 20 },         // upright as modelled: both ends curving up, stem up
   // a wooden fork, tines curving up like a bow; 2 mm thick, it would float its crew under the water: thick: 3 (taller)
-  { id: 'fork', name: 'Fork', score: 20, thick: 3 },
+  { id: 'fork', name: 'Fork', score: 10, thick: 3 },
   { id: 'pen', name: 'Pen', score: 30 },
   // score: set by hand (the menu's asymmetry and the race's points multiplier); the engine's own score is still printed
   { id: 'candy_cane', name: 'Candy cane' },
