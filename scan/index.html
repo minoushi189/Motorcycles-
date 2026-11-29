@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scan an object: how asymmetrical is it?</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#0f1519;color:#e8eef2}
+  main{max-width:1040px;margin:0 auto;padding:28px 20px 60px}
+  h1{margin:0 0 6px;font-size:30px}
+  .lead{color:#aab6bd;margin:0 0 22px;line-height:1.5}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .card{background:#172128;border:1px solid #26343d;border-radius:14px;padding:16px}
+  .card h2{margin:0 0 4px;font-size:18px}
+  .hint{color:#8d9aa2;font-size:14px;margin:0 0 12px}
+  .drop{display:flex;align-items:center;justify-content:center;min-height:200px;border:2px dashed #3a4a55;border-radius:12px;
+    color:#8d9aa2;cursor:pointer;overflow:hidden;background:#0c1216;text-align:center;padding:8px}
+  .drop.over{border-color:#f28dbd;color:#f28dbd}
+  .drop canvas{max-width:100%;max-height:300px;display:block}
+  input[type=file]{display:none}
+  label.name{display:block;margin-top:16px;color:#aab6bd;font-size:14px}
+  input[type=text]{font:600 17px system-ui;width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;border-radius:10px;
+    border:1px solid #3a4a55;background:#0c1216;color:#fff}
+  .result{margin-top:16px}
+  .score{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .big{font-size:56px;font-weight:800;color:#f28dbd;line-height:1}
+  .facts{color:#c3ccd2;font-size:15px;line-height:1.7}
+  .bar{height:8px;background:#26343d;border-radius:5px;overflow:hidden;margin:10px 0}
+  .bar i{display:block;height:100%;width:0;background:#f28dbd;transition:width .1s}
+  .err{color:#ffb0a0;white-space:pre-line}
+  button{font:700 16px system-ui;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;background:#c23d7c;color:#fff;margin-top:12px}
+  button:disabled{opacity:.45;cursor:default}
+  canvas.plot{width:100%;height:auto;background:#0c1216;border-radius:10px;display:block}
+  a{color:#9fd0ee}
+  a.back{display:inline-block;margin:0 0 16px;padding:9px 16px;border-radius:999px;font:600 15px system-ui;color:#0f2a3a;
+    background:#d6ecfa;border:1px solid #8fc4e6;text-decoration:none}
+  a.back:hover{background:#e8f5fd}
+  .explain{margin:0 0 18px;line-height:1.55;color:#c3ccd2}
+  .explain b{color:#e8eef2}
+  .levels{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+  .lvl{border:1px solid var(--c);border-radius:999px;padding:4px 12px;font-size:14px;color:#c3ccd2}
+  .lvl b{color:var(--c)}
+  .badge{font:800 18px system-ui;padding:6px 14px;border-radius:999px;color:#0f1519}
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="../">← Main menu</a>
+  <h1>Scan an object</h1>
+  <p class="lead">Two photos of an everyday object. Its outline becomes the hull of a rowing boat (laid on its long side,
+    at 50 times its real size if a bank card lies next to it in the top photo, otherwise made 12 m long), the physics
+    engine rows it with both sides perfectly in time, and the way it turns and heels gives its <b>asymmetry score</b>:
+    0 = rows dead straight, 100 = hopelessly lopsided.</p>
+  <div class="card explain">
+    <b>The more asymmetrical the object, the higher it scores, and the harder it is to control.</b> A lopsided hull
+    keeps pulling to one side, so in the race you have to row faster or slower than the other side all the way down the
+    course to hold your line.
+    <div class="levels">
+      <span class="lvl" style="--c:#7fd6a0"><b>Easy</b> 0-29: rows nearly straight</span>
+      <span class="lvl" style="--c:#f2c98d"><b>Medium</b> 30-64: pulls to one side</span>
+      <span class="lvl" style="--c:#ff7a8a"><b>Hard</b> 65-100: a fight to keep straight</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. From above</h2>
+      <p class="hint">Lay it on a plain table that contrasts with it and photograph it from directly above, with some
+        table showing all round. This photo is scored.</p>
+      <div class="drop" id="dropTop">Click or drop a photo</div>
+      <input type="file" id="fileTop" accept="image/*">
+    </section>
+    <section class="card">
+      <h2>2. From the side</h2>
+      <p class="hint">Same table, lying on its long side, photographed from the side at table height. It sets the
+        hull's height and is the picture shown for the object. Optional.</p>
+      <div class="drop" id="dropSide">Click or drop a photo</div>
+      <input type="file" id="fileSide" accept="image/*">
+    </section>
+  </div>
+
+  <section class="card result" id="result" hidden>
+    <h2>In the water</h2>
+    <div class="bar" id="bar"><i></i></div>
+    <p class="err" id="err" hidden></p>
+    <div id="out" hidden>
+      <div class="score"><span class="big" id="score">0</span><span class="badge" id="level"></span><span class="facts" id="verdict"></span></div>
+      <p class="facts" id="facts"></p>
+      <canvas class="plot" id="plot" width="1000" height="360"></canvas>
+      <p class="hint" style="margin-top:8px">Seen from above over 25 s of rowing in perfect time. Pink: the object;
+        grey: its mirror image (the crew's own lopsidedness cancels out between the two); dotted: a straight course.</p>
+      <label class="name">Name it<input type="text" id="name" maxlength="30" placeholder="e.g. Banana"></label>
+      <button id="race">Race with this object</button>
+    </div>
+  </section>
+  <p style="margin-top:20px"><a class="back" href="../">← Main menu</a></p>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

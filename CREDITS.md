@@ -21,3 +21,6 @@ Every open-source library, model and image used (CamHack rule).
 - Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code
   (race-real/; gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
 - Race commentary lines (race-real/commentary.json), read by the browser's own speech voice.
+- Object-boat physics engine (physics/), the object scanner's outline finding and asymmetry test (scan/).
+- Main menu background (assets/menu/race.jpg): a frame rendered by race-real/ (the Park2 photo above, and the team's
+  3D boats).

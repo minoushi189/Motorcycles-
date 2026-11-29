@@ -33,6 +33,7 @@ import { createEight, BOAT_SCALE, CREWS } from './eight.js';
 import { drawCourseLine, drawMap, drawAimLine } from './course.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createBoats3D } from './boats3d.js';
+import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -41,7 +42,7 @@ const CAM_V = 4.5, OX_V = 4.0;     // cruising speeds (m/s): Cambridge clean ~56
 const OX_RATE = 0.53;              // Oxford's stroke rate (32 a minute)
 const START_ACCEL_PER_S = 0.3;     // both crews: from standing still to cruising in about 3 s
 const PADDLE_SPEED = 0.3;          // easy paddling after the finish
-const HALF_LEN = 8.8 * BOAT_SCALE; // m from a boat's centre to its bow
+const HALF_LEN = 8.8 * BOAT_SCALE; // m from an eight's centre to its bow (Oxford; Cambridge's own: CAM_BOAT)
 // Running into Oxford shoves it sideways (away from Cambridge), and it eases back to its own line once clear. It costs
 // Cambridge a little speed while in contact (CLASH_SPEED: just slower than Oxford), far less than hitting a bank.
 const CLASH_REACH = 2.2;           // m from a boat's centreline that counts for hitting the other boat: the inner oars
@@ -54,7 +55,7 @@ const MAX_YAW = (30 * Math.PI) / 180;
 const FULL_LOCK_RATE = 0.2;        // strokes/s faster or slower than the far side that gives the full 30°
 const YAW_SPEED = (25 * Math.PI) / 180;     // rad/s the heading can change at most
 const V_LAT = 2.5;                 // m/s across the river at sin(yaw) = 1
-const BLADE_REACH = 3.6;           // m from the centreline to the blade tips
+const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
 const OX_MAX_Z = BUOY_LINES[0] - 0.2 - BOAT_SCALE * BLADE_REACH;   // Oxford's far blades just short of the buoys
 const OX_MIN_Z = Z_NEAR_LIMIT + 0.2 + BOAT_SCALE * BLADE_REACH;    // ... or of the camera's bank
 // Bumps: the boat slows hard (eased over about 0.4 s, so the river's depth never jumps), stays slow while it
@@ -73,11 +74,31 @@ const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 //   positive -> the boat drifts AWAY from the camera (towards Oxford and the buoys); row SLOWER to hold your line
 // e.g. DRIFT = -4: row about 34 strokes a minute (not 30) to go straight. Override with ?drift=-4 in the URL.
 const DRIFT = 0;
+const BLADE_REACH_EIGHT = 3.6;
+// Your boat (fleet.js: chosen on the main page, or the object just scanned): the Cambridge eight (asymmetry 20, a
+// current of +1) or a scanned object. Its current applies unless ?drift= is given; ?object=none races the eight.
+const scanned = new URLSearchParams(location.search).get('object') === 'none' ? EIGHT : chosenBoat();
 const drift = (() => {
   const q = new URLSearchParams(location.search).get('drift');
   const n = q === null || q.trim() === '' ? NaN : Math.round(Number(q));
-  return Number.isFinite(n) ? Math.max(-10, Math.min(10, n)) : DRIFT;
+  if (Number.isFinite(n)) return Math.max(-10, Math.min(10, n));
+  return scanned ? Math.max(-10, Math.min(10, Math.round(scanned.drift))) : DRIFT;
 })();
+// Cambridge's boat: an eight, or the scanned object with the engine's crew (m, before BOAT_SCALE):
+//   half: centre to bow; reach: centreline to the blade tips; clash: to the inner oars (contact with Oxford);
+//   endSeat: centre to the furthest oar along the boat.
+const scannedHull = !scanned.eight && scanned.hull?.crew?.rowers?.length && scanned.hull.polygon?.length > 2 ? scanned.hull : null;
+const CAM_BOAT = (() => {
+  if (!scannedHull) return { half: 8.8, reach: BLADE_REACH_EIGHT, clash: 2.2, endSeat: 4 };
+  let pin = 0, end = 0;
+  for (const r of scannedHull.crew.rowers) { pin = Math.max(pin, Math.abs(r.pin[1])); end = Math.max(end, Math.abs(r.pin[0])); }
+  return { half: scannedHull.lengthM / 2, reach: pin + 2.75, clash: pin + 1.35, endSeat: end };
+})();
+const CAM_HALF = CAM_BOAT.half * BOAT_SCALE;     // m (as drawn) from Cambridge's centre to its bow
+// its side photo, shown on the start and finish cards
+const objectPic = new Image();
+if (scanned?.picture) objectPic.src = scanned.picture;
+const objectPicReady = () => objectPic.complete && objectPic.naturalWidth > 0;
 
 // Points (0-100) for rowing straight: your path is sampled every metre down the course and compared with your starting line
 // (the distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
@@ -128,9 +149,33 @@ document.body.appendChild(front);
 const fctx = front.getContext('2d');
 let boats3d = null;
 const load3D = createBoats3D()
-  .then((b) => { b.addBoat(oxford, 'oxford'); b.addBoat(eight, 'cambridge'); eight.reflColor = oxford.reflColor = '#e9ebe8'; boats3d = b; })
+  .then((b) => {
+    b.addBoat(oxford, 'oxford');
+    if (scannedHull) {                                 // the scanned object is Cambridge's boat
+      b.addObjectBoat(eight, scannedHull);
+      eight.halfLen = scannedHull.lengthM / 2; eight.hullWater = false;
+    } else b.addBoat(eight, 'cambridge');
+    eight.reflColor = oxford.reflColor = '#e9ebe8';
+    boats3d = b;
+  })
   .catch((e) => { console.warn('3D boats unavailable, drawing them instead:', e); });
 Promise.all([loadSceneryImages(), load3D]).then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
+
+// Back to the arcade's main page: a small button, shown before the start and after the finish only (no static
+// text on the scene during the race).
+const back = document.createElement('a');
+back.href = '../';
+back.textContent = '← Main menu';
+back.style.cssText = 'position:fixed;left:16px;top:16px;z-index:5;padding:9px 16px;border-radius:999px;font:600 15px system-ui,sans-serif;' +
+  'color:#0f2a3a;background:rgba(214,236,250,0.92);border:1px solid #8fc4e6;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,0.3);transition:opacity .4s';
+document.body.appendChild(back);
+let backShown = true;
+function showBack(on) {
+  if (on === backShown) return;
+  backShown = on;
+  back.style.opacity = on ? '1' : '0';
+  back.style.pointerEvents = on ? 'auto' : 'none';
+}
 
 // One stroke of the near side (Space or the phone camera). The first one starts the race.
 function onStroke() {
@@ -212,6 +257,7 @@ startLoop((dt, t, stats) => {
 
   // ----- clock -----
   if (st.started) st.tRace += dt;
+  showBack(!st.started || st.finished);
 
   // ----- steering: your stroke rate against the far side's -----
   const racing = st.started && !st.finished;
@@ -261,7 +307,7 @@ startLoop((dt, t, stats) => {
   // Course metres -> metres in the drawn world: the river streams past at the scenery's own pace (set by its depth),
   // so the same scale moves Oxford and the lines in step with the water.
   st.vis = (cmToPx(Math.abs(velocityForDepth(CRUISE_DEPTH, cfg)), cfg) * Z_BANK) / cam.F / CAM_V;
-  oxford.X = (st.oxM - st.camM) * st.vis;
+  oxford.X = (st.oxM - st.camM) * st.vis + CAM_HALF - HALF_LEN;   // course metres are at the bows
   oxford.speedK = st.oxK; eight.speedK = st.speedK;
 
   eight.update(dt, !st.started ? 0 : st.finished ? 0.35 : FAR_RATE, vBoatWaterPx);
@@ -291,8 +337,8 @@ startLoop((dt, t, stats) => {
   ctx.save();
   if (fwdSign < 0) { ctx.translate(w, 0); ctx.scale(-1, 1); }
   drawBackground(ctx, t);
-  drawCourseLine(ctx, (0 - st.camM) * st.vis + HALF_LEN, false, t);          // lines are at the bows' course metres
-  drawCourseLine(ctx, (COURSE_M - st.camM) * st.vis + HALF_LEN, true, t);
+  drawCourseLine(ctx, (0 - st.camM) * st.vis + CAM_HALF, false, t);          // lines are at the bows' course metres
+  drawCourseLine(ctx, (COURSE_M - st.camM) * st.vis + CAM_HALF, true, t);
   drawAimLine(ctx, path.idealZ, scenery.waterM);   // your line: faint grey dots on the water
   const zSplit = eight.Z - 0.4;                      // floating things nearer than the boat are drawn over it
   drawFloaters(ctx, BUOY_LINES[0], 999, t);
@@ -379,7 +425,7 @@ function raceCommentary(dt, lead) {
 function checkLimits(dt) {
   const c = Math.cos(eight.yaw), sn = Math.abs(Math.sin(eight.yaw));
   // blade tips of the end seats (about 4 m from the centre, 3.6 m out) or the bow / stern itself (8.8 m)
-  const reach = BOAT_SCALE * Math.max(BLADE_REACH * c + 4 * sn, 8.8 * sn);
+  const reach = BOAT_SCALE * Math.max(CAM_BOAT.reach * c + CAM_BOAT.endSeat * sn, CAM_BOAT.half * sn);
   const zMax = BUOY_LINES[0] - FAR_GAP - reach;
   const zMin = Z_NEAR_LIMIT + reach;
   const nearGap = eight.Z - zMin, farGap = zMax - eight.Z;
@@ -407,9 +453,9 @@ function checkLimits(dt) {
 // shoved away from Cambridge (out towards the buoys, or in towards the bank if Cambridge is the further boat), with
 // no speed lost. If Oxford has no room left, Cambridge is held back instead. Moves are rate-limited: never a jump.
 function shoveOxford(dt) {
-  const alongside = Math.abs(oxford.X) < 2 * HALF_LEN * 0.9;    // the hulls overlap along the course
+  const alongside = Math.abs(oxford.X) < (CAM_HALF + HALF_LEN) * 0.9;   // the hulls overlap along the course
   const c = Math.cos(eight.yaw), sn = Math.abs(Math.sin(eight.yaw));
-  const reachC = BOAT_SCALE * Math.max(CLASH_REACH * c + 4 * sn, 8.8 * sn);   // Cambridge, turned; Oxford rows straight
+  const reachC = BOAT_SCALE * Math.max(CAM_BOAT.clash * c + CAM_BOAT.endSeat * sn, CAM_BOAT.half * sn);   // Cambridge, turned
   const sep = reachC + BOAT_SCALE * CLASH_REACH;                 // centre-to-centre distance before they touch
   const d = oxford.Z - eight.Z, dir = d >= 0 ? 1 : -1;           // which side of Cambridge Oxford is on
   const overlap = alongside ? sep - Math.abs(d) : -1;
@@ -487,6 +533,10 @@ const INTRO = [
   { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: '#c9ccc4' },
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
+const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';
+if (scanned) INTRO.push({ text: `Your boat: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
+if (scanned && scannedHull) INTRO.push({ text: `You row the ${scanned.name} itself: ${scannedHull.crew.rowers.length} rower${scannedHull.crew.rowers.length === 1 ? '' : 's'} fit on it (a ${scannedHull.lengthM.toFixed(1)} m boat).`, color: '#ffe2a6' });
+if (scanned && !scanned.eight && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: '#ffb0a0' });
 if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
 const PHONE_SEEN = 'Phone camera connected: row to start';
 const PHONE_NOT_SEEN = 'Phone camera connected, but it can\'t see the rower';
@@ -503,10 +553,15 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       for (let i = 0; i < INTRO.length; i++) mw = Math.max(mw, ctx.measureText(INTRO[i].text).width);
       st.introW = Math.ceil(mw) + 56;
     }
+    const pic = objectPicReady() ? 64 : 0;            // the scanned object's picture under the text
     const ph = strokes.phone;                          // the phone camera's heartbeat (strokes.js)
     const phoneLine = ph === 'seen' ? PHONE_SEEN : ph === 'not-seen' ? PHONE_NOT_SEEN : '';
-    const bw = Math.min(w - 24, st.introW), bh = 70 + (INTRO.length + (phoneLine ? 1 : 0)) * 24, by = h * 0.1;
+    const bw = Math.min(w - 24, st.introW), bh = 70 + (INTRO.length + (phoneLine ? 1 : 0)) * 24 + (pic ? pic + 12 : 0), by = h * 0.1;
     panel(ctx, w / 2 - bw / 2, by, bw, bh);
+    if (pic) {
+      const pw = Math.min(bw - 40, (pic * objectPic.naturalWidth) / objectPic.naturalHeight);
+      ctx.drawImage(objectPic, w / 2 - pw / 2, by + bh - pic - 14, pw, (pw * objectPic.naturalHeight) / objectPic.naturalWidth);
+    }
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2f2ee'; ctx.font = '800 34px system-ui, sans-serif'; ctx.fillText('THE BOAT RACE', w / 2, by + 46);
     ctx.font = '16px system-ui, sans-serif';
@@ -553,6 +608,15 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
     ctx.fillText(won ? 'You should join the team!' : 'You should consider another sport.', w / 2, py + 88);
     ctx.fillStyle = '#f28dbd'; ctx.font = '700 24px system-ui, sans-serif';
     ctx.fillText(`Points ${st.points} / 100`, w / 2, py + 124);
+    if (scanned) {                                     // the object you rowed, top right of the card
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffe2a6'; ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText(`${scanned.name} · asymmetry ${scanned.score} · ${objectLevel}`, px0 + pw - 18, py + 24);
+      if (objectPicReady()) {
+        const ph = 40, pwid = Math.min(150, (ph * objectPic.naturalWidth) / objectPic.naturalHeight);
+        ctx.drawImage(objectPic, px0 + pw - 18 - pwid, py + 32, pwid, (pwid * objectPic.naturalHeight) / objectPic.naturalWidth);
+      }
+      ctx.textAlign = 'center';
+    }
     drawMap(ctx, px0 + 20, py + 140, pw - 40, 180, fwdSign, COURSE_M, st.camM, st.oxM, eight.Z, oxford.Z, path);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';

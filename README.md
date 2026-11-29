@@ -46,3 +46,18 @@ computer need internet, not the same Wi-Fi. Nothing to install on the phone.
 3. Stand the phone side-on to the rower, 2-3 m away, head to hips in view, plugged in.
 4. Open the race (`race-real/`) in the same browser. It joins the same room by itself; the start card says
    "Phone camera connected". Space keeps working.
+
+## Main menu and choosing your boat
+The main page (http://localhost:8000/) is a newspaper-style front page: **Race**, **Scan an object**, and a
+**Choose your boat** strip with the Cambridge eight (asymmetry 20, Easy) and every object you have scanned, each with
+its asymmetry score and difficulty. The chosen boat is the one raced. The fleet is kept in this browser
+(`race-real/fleet.js`, up to 12 boats).
+
+## Scan an object (scan/)
+Upload a photo of an everyday object from above (put a bank card beside it to measure its real size) and, optionally,
+one from the side. Its outline becomes a boat hull at 50 times its real size (12 m long without a card), and the
+team's physics engine (`physics/`, plain ES modules: `npm test`, `npm run example`) seats as many rowers as fit and
+rows it in perfect time, together with its mirror image. How much it turns and heels gives its **asymmetry score**
+(0-100): Easy (0-29), Medium (30-64) or Hard (65-100). The more asymmetrical the object, the higher it scores and the
+harder it is to control. **Race with this object** races the object itself as Cambridge's boat (top photo on its deck,
+side photo along its sides) with its current. The scoring is `scan/analyse.js` (`analyseObject(topImage, sideImage)`).

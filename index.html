@@ -2,29 +2,136 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pulfrich Arcade</title>
+<title>Varsity · Pulfrich Arcade</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body{margin:0;font-family:system-ui,sans-serif;background:#111;color:#eee;display:flex;justify-content:center}
-main{max-width:640px;padding:40px 24px}
-h1{margin:0 0 8px;font-size:32px}
-p{color:#bbb;line-height:1.5}
-a{display:block;margin:10px 0;padding:14px 18px;border-radius:10px;background:#1e2a33;color:#cfe;text-decoration:none}
-a:hover{background:#2a3a46}
-small{color:#889}
+  /* A simple broadsheet front page: masthead, one headline and photo, two buttons. System serif fonts only. */
+  :root { --ink:#141414; --grey:#666; --paper:#f5f1e6; }
+  * { box-sizing: border-box; }
+  html { background: #3a3f42; }
+  body {
+    margin: 0 auto; max-width: 980px; min-height: 100vh; padding: 28px 40px 32px; color: var(--ink);
+    background: var(--paper); font-family: Georgia, "Times New Roman", Times, serif;
+    box-shadow: 0 0 60px rgba(0,0,0,.45);
+  }
+  .sans { font-family: "Helvetica Neue", Arial, system-ui, sans-serif; }
+  header { text-align: center; border-bottom: 4px double var(--ink); padding-bottom: 8px; }
+  h1 { margin: 0; font-size: clamp(44px, 9vw, 96px); line-height: 1; font-weight: 900; letter-spacing: -.02em;
+    font-family: "Didot", "Bodoni 72", "Bodoni MT", Georgia, serif; }
+  .dateline { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--ink);
+    font: 600 12px "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--grey); }
+  h2 { margin: 22px 0 14px; text-align: center; font-size: clamp(30px, 4.6vw, 50px); line-height: 1.05; font-weight: 900; }
+  img.hero { width: 100%; display: block; aspect-ratio: 16 / 7; object-fit: cover; object-position: center 66%; }
+  .actions { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 22px 0 18px; }
+  a.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; text-decoration: none;
+    font: 700 16px "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase;
+    background: var(--ink); color: var(--paper); border: 2px solid var(--ink); transition: background .15s, color .15s; }
+  a.btn:hover { background: var(--paper); color: var(--ink); }
+  a.btn.ghost { background: transparent; color: var(--ink); }
+  a.btn.ghost:hover { background: var(--ink); color: var(--paper); }
+  .tip { text-align: center; font-style: italic; color: #333; margin: 0 0 16px; }
+  .lens { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #6d6d6d; vertical-align: -1px; }
+  nav { border-top: 1px solid var(--ink); padding-top: 10px; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 22px;
+    font: 600 13px "Helvetica Neue", Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+  nav a { color: var(--grey); text-decoration: none; }
+  nav a:hover { color: var(--ink); text-decoration: underline; }
+  /* choose your boat */
+  .fleet-head { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 8px;
+    border-bottom: 3px solid var(--ink); padding-bottom: 4px; }
+  .fleet-head b { font: 800 13px "Helvetica Neue", Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  .fleet-head span { font-style: italic; color: var(--grey); font-size: 14px; }
+  .fleet { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 10px; scroll-snap-type: x proximity; }
+  .boat { position: relative; flex: none; width: 168px; scroll-snap-align: start; cursor: pointer; text-align: left;
+    background: #fffdf6; border: 1px solid #b9b19c; padding: 8px; font: inherit; color: inherit; }
+  .boat:hover { border-color: var(--ink); }
+  .boat.on { border: 3px solid var(--ink); padding: 6px; }
+  .boat .pic { height: 74px; display: grid; place-items: center; background: #ece6d6; overflow: hidden; }
+  .boat .pic img { width: auto; height: auto; max-width: 100%; max-height: 100%; display: block; }
+  .boat .pic.eight { background: url(assets/menu/race.jpg) 30% 84% / 330% auto no-repeat; }
+  .boat b { display: block; margin-top: 7px; font-size: 16px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .boat .score { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 600 12px "Helvetica Neue", Arial, sans-serif; color: #333; }
+  .lvl { padding: 1px 7px; color: #fff; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; font-size: 11px; }
+  .lvl.Easy { background: #2e8b57; } .lvl.Medium { background: #b8860b; } .lvl.Hard { background: #b22234; }
+  .boat .tick { position: absolute; top: 6px; right: 6px; background: var(--ink); color: var(--paper); font: 700 11px "Helvetica Neue", Arial, sans-serif;
+    padding: 2px 6px; letter-spacing: .06em; text-transform: uppercase; }
+  .boat .del { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; border: 0; background: rgba(20,20,20,.55); color: #fff;
+    font: 700 14px/22px "Helvetica Neue", Arial, sans-serif; text-align: center; cursor: pointer; display: none; padding: 0; }
+  .boat:hover .del { display: block; }
+  .boat.add { display: grid; place-items: center; text-align: center; text-decoration: none; border-style: dashed; }
+  .boat.add .plus { font-size: 34px; line-height: 1; }
+  .boat.add b { white-space: normal; }
+  @media (max-width: 640px) { body { padding: 18px; } }
 </style>
 </head>
 <body>
-<main>
-<h1>Pulfrich Arcade</h1>
-<p>A 3D display that costs £1, needs one lens, and only works because your eyes are out of sync. Hold the grey filter over ONE eye.</p>
-<a href="pendulum/">1. Pendulum: the flat swing becomes a circle</a>
-<a href="calibrate/">2. Calibrate: how late is your eye? (+ bank-card size check)</a>
-<a href="race-real/">3. The race (photo river, rowing eight, seagull)</a>
-<a href="race/">3b. 2D race (prototype)</a>
-<a href="reveal/" target="_blank">Open on second screen: what your brain builds</a>
-<a href="tracker/pair.html" target="_blank">Connect the phone camera (rowing input)</a>
-<p><small>Same browser for all windows. F = fullscreen. Keep other tabs closed for smooth frames.</small></p>
-</main>
+  <header>
+    <h1>Varsity</h1>
+  </header>
+  <div class="dateline"><span id="today"></span><span>A CamHack 2026 game · not affiliated with Varsity</span></div>
+
+  <h2>Cambridge Row Into the Third Dimension</h2>
+  <img class="hero" src="assets/menu/race.jpg" alt="Cambridge rowing alongside Oxford on a tree-lined river">
+
+  <div class="fleet-head"><b>Choose your boat</b><span>The higher the asymmetry, the harder it is to row straight</span></div>
+  <div class="fleet" id="fleet"></div>
+
+  <div class="actions">
+    <a class="btn" href="race-real/">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15h20l-2.5 3.5h-15z"/><path d="M7 15l-3-8M13 15l-3-8M19 15l-3-8"/></svg>
+      Race
+    </a>
+    <a class="btn ghost" href="scan/">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+      Scan an object
+    </a>
+  </div>
+
+  <p class="tip">Hold the grey lens <span class="lens"></span> over one eye, keep both eyes open.</p>
+
+  <nav>
+    <a href="pendulum/">Pendulum</a>
+    <a href="calibrate/">Calibrate</a>
+    <a href="reveal/" target="_blank">Second screen</a>
+    <a href="tracker/pair.html" target="_blank">Phone camera</a>
+    <a href="race/">2D prototype</a>
+  </nav>
+
+<script type="module">
+  // Choose your boat: the Cambridge eight and every object scanned in this browser (race-real/fleet.js).
+  import { allBoats, chosenBoat, pickBoat, removeBoat } from './race-real/fleet.js';
+  const fleet = document.getElementById('fleet');
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  function render() {
+    const picked = chosenBoat().id;
+    fleet.replaceChildren();
+    for (const b of allBoats()) {
+      const card = el('button', 'boat' + (b.id === picked ? ' on' : ''));
+      card.type = 'button';
+      card.title = b.eight ? 'The original Cambridge eight' : `${b.name}: ${b.hull?.crew?.rowers?.length || '?'} rowers`;
+      const pic = el('div', 'pic' + (b.eight ? ' eight' : ''));
+      if (!b.eight && b.picture) { const img = el('img'); img.src = b.picture; img.alt = ''; pic.appendChild(img); }
+      else if (!b.eight) pic.appendChild(el('span', null, '?'));
+      card.append(pic, el('b', null, b.name));
+      const sc = el('div', 'score');
+      sc.append(`Asymmetry ${b.score}`, el('span', 'lvl ' + (b.difficulty || 'Easy'), b.difficulty || 'Easy'));
+      card.appendChild(sc);
+      if (b.id === picked) card.appendChild(el('span', 'tick', 'Chosen'));
+      if (!b.eight) {
+        const del = el('button', 'del', '×'); del.type = 'button'; del.title = 'Remove this boat';
+        del.onclick = (e) => { e.stopPropagation(); removeBoat(b.id); render(); };
+        card.appendChild(del);
+      }
+      card.onclick = () => { pickBoat(b.id); render(); };
+      fleet.appendChild(card);
+    }
+    const add = el('a', 'boat add'); add.href = 'scan/';
+    add.append(el('div', 'plus', '+'), el('b', null, 'Scan a new boat'));
+    fleet.appendChild(add);
+  }
+  render();
+
+  document.getElementById('today').textContent = new Date().toLocaleDateString('en-GB',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+</script>
 </body>
 </html>
