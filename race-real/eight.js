@@ -4,7 +4,8 @@
 // recovery, body lean 24° forward / 20° back, stroke seat on port, then alternating.
 // Realism pass: a white racing shell with shaded topsides, carbon cockpit, decks, breakwater and wing riggers;
 // hatchet blades, sleeves and collars; rowers with tapered, shaded limbs (two legs, two arms solved with simple
-// two-bone IK), unisuits, necks, ears, sunglasses and caps; catch splashes, puddles, wake and a hull reflection.
+// two-bone IK), unisuits, necks, ears, sunglasses and caps; catch splashes and a hull reflection. (No puddles or wake
+// streaks on the water: they read as white smudges.)
 //
 // Boat frame: u along the boat towards the bow, v across towards starboard (the camera side), h up from the water.
 // Camera as pulfrich_canal.py. The boat's centre is X m right of the screen centre and Z m away; its heading (yaw)
@@ -166,10 +167,7 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const sheerN = new Float32Array(N_HULL * 2), sheerF = new Float32Array(N_HULL * 2);
   const midN = new Float32Array(N_HULL * 2), waterN = new Float32Array(N_HULL * 2), waterF = new Float32Array(N_HULL * 2);
   const refl = new Float32Array(N_HULL * 2);
-  const puddles = new Float32Array(48 * 5); let pudNext = 0;    // x, y, s, age, alive
-  const wakes = new Float32Array(30 * 6); let wakeNext = 0;     // x, y, s, age, side, alive
   const drops = new Float32Array(96 * 6); let dropNext = 0;     // x, y, vx, vy, age, alive
-  let wakeTimer = 0;
 
   // Where a seat's blade meets the water (screen px, unmirrored world frame) and px per metre there: from the 3D
   // model when boats3d.js has posed it (boat.blades3d), else from the drawn boat's own oar geometry.
@@ -200,14 +198,6 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
         drops[o + 2] = (Math.random() - 0.3) * 0.8 * s; drops[o + 3] = -(1.2 + Math.random() * 1.3) * s;
         drops[o + 4] = 0; drops[o + 5] = 1;
       }
-    }
-  }
-  function releasePuddles(side) {
-    for (const seat of SEATS) {
-      if (seat.side !== side) continue;
-      if (!bladeAt(seat, DRIVE - 1e-4)) continue;
-      const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
-      puddles[o] = BX; puddles[o + 1] = BY; puddles[o + 2] = BS; puddles[o + 3] = 0; puddles[o + 4] = 1;
     }
   }
 
@@ -243,37 +233,14 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
       }
       boat.bob = 0.012 * Math.sin(boat.phaseFar * TAU + 0.6);
       const s0 = SC * pxPerM(boat.Z);
-      // catch: blades go in -> splash droplets; release: blades leave the water -> puddles that stay put
+      // catch: blades go in -> splash droplets
       if (boat.phaseFar < prevF) catchSplash(-1, 4);
       if (boat.phaseNear < prevN) catchSplash(1, 4);
-      if (prevF < DRIVE && boat.phaseFar >= DRIVE) releasePuddles(-1);
-      if (prevN < DRIVE && boat.phaseNear >= DRIVE) releasePuddles(1);
-      for (let o = 0; o < puddles.length; o += 5) {
-        if (!puddles[o + 4]) continue;
-        puddles[o + 3] += dt;
-        puddles[o] -= vWaterPx * (puddles[o + 2] / s0) * dt;
-        if (puddles[o + 3] > 5) puddles[o + 4] = 0;
-      }
       for (let o = 0; o < drops.length; o += 6) {
         if (!drops[o + 5]) continue;
         drops[o + 4] += dt;
         drops[o] += (drops[o + 2] - vWaterPx) * dt; drops[o + 1] += drops[o + 3] * dt; drops[o + 3] += 9.8 * s0 * dt;
         if (drops[o + 4] > 0.45) drops[o + 5] = 0;
-      }
-      wakeTimer += dt;
-      if (wakeTimer > 0.18 / Math.max(0.05, boat.speedK) && boat.speedK > 0.1) {
-        wakeTimer = 0;
-        for (let side = -1; side <= 1; side += 2) {
-          P(-boat.halfLen - 0.2, side * 0.12, 0);
-          const o = wakeNext * 6; wakeNext = (wakeNext + 1) % 30;
-          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = (SC * cam.F) / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
-        }
-      }
-      for (let o = 0; o < wakes.length; o += 6) {
-        if (!wakes[o + 5]) continue;
-        wakes[o + 3] += dt;
-        wakes[o] -= vWaterPx * (wakes[o + 2] / s0) * dt;
-        if (wakes[o + 3] > 2.6) wakes[o + 5] = 0;
       }
     },
     // Everything: water effects, the drawn boat, splashes (used when the 3D models are not available).
@@ -282,10 +249,10 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
       drawEight(ctx, sheerN, sheerF, midN, waterN);
       boat.drawDrops(ctx);
     },
-    // On the water, under the boat: its shadow and reflection, wake, bow wave, puddles left by the blades.
+    // On the water, under the boat: its shadow and reflection.
     drawWater(ctx) {
       B = boat; setAxes(boat.yaw);
-      drawWater(ctx, puddles, wakes, refl, waterN, waterF);
+      drawWater(ctx, refl, waterN, waterF);
       P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
     },
     // Splash droplets, in front of everything.
@@ -325,28 +292,7 @@ function polyline(ctx, a, i0, i1) {
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(a[2 * i], a[2 * i + 1]);
 }
 
-function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
-  ctx.lineCap = 'round';
-  // puddles left by the blades
-  ctx.strokeStyle = '#e6f2fa';
-  for (let o = 0; o < puddles.length; o += 5) {
-    if (!puddles[o + 4]) continue;
-    const age = puddles[o + 3], a = 0.6 - age * 0.12;
-    if (a <= 0) continue;
-    const s = puddles[o + 2], r = (0.16 + age * 0.08) * s;
-    ctx.globalAlpha = a; ctx.lineWidth = Math.max(0.8, 0.025 * s);
-    ctx.beginPath(); ctx.ellipse(puddles[o], puddles[o + 1], r, r * 0.22, 0, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(puddles[o], puddles[o + 1], r * 0.55, r * 0.12, 0, 0, TAU); ctx.stroke();
-  }
-  // wake streaks fanning out behind the stern
-  for (let o = 0; o < wakes.length; o += 6) {
-    if (!wakes[o + 5]) continue;
-    const age = wakes[o + 3], k = age / 2.6, s = wakes[o + 2], side = wakes[o + 4];
-    ctx.globalAlpha = 0.35 * (1 - k); ctx.lineWidth = Math.max(1, 0.04 * s);
-    const y = wakes[o + 1] - side * age * 0.06 * s;
-    ctx.beginPath(); ctx.moveTo(wakes[o], y); ctx.lineTo(wakes[o] - 0.6 * s, y - side * 0.015 * s); ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
+function drawWater(ctx, refl, waterN, waterF) {
   // shadow under the hull and a soft reflection of the white topsides (the eight only: an object's shape differs)
   if (B.hullWater) {
   outline(waterN, 0.9, 0); outline(waterF, -0.9, 0);
@@ -361,6 +307,7 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
   ctx.globalAlpha = 1;
   }
   // bow wave (only when moving)
+  ctx.lineCap = 'round';
   ctx.strokeStyle = 'rgba(240,248,255,0.75)'; ctx.globalAlpha = Math.min(1, B.speedK * 1.5);
   for (let side = -1; side <= 1; side += 2) {
     P(B.halfLen, 0, 0); const x0 = PX, y0 = PY; const lw = Math.max(1, px(0.035));
