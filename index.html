@@ -27,8 +27,14 @@
     font: 700 16px "Helvetica Neue", Arial, sans-serif; letter-spacing: .08em; text-transform: uppercase;
     background: var(--ink); color: var(--paper); border: 2px solid var(--ink); transition: background .15s, color .15s; }
   a.btn:hover { background: var(--paper); color: var(--ink); }
-  a.btn.ghost { background: transparent; color: var(--ink); }
-  a.btn.ghost:hover { background: var(--ink); color: var(--paper); }
+  /* the front-page story under the photo */
+  .story { margin: 10px 0 4px; }
+  .byline { margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--ink);
+    font: 700 11px "Helvetica Neue", Arial, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--grey); }
+  .cols { columns: 2; column-gap: 28px; column-rule: 1px solid #c9c1ad; }
+  .cols p { margin: 0 0 .6em; font-size: 16px; line-height: 1.5; text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+  .cols p:first-child::first-letter { float: left; font-size: 3.6em; line-height: .82; font-weight: 900; padding: 4px 6px 0 0; }
+  .cols p.kicker { font-weight: 700; font-style: italic; break-inside: avoid; }
   .tip { text-align: center; font-style: italic; color: #333; margin: 0 0 16px; }
   .lens { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: #6d6d6d; vertical-align: -1px; }
   nav { border-top: 1px solid var(--ink); padding-top: 10px; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 22px;
@@ -60,7 +66,7 @@
   .boat.add { display: grid; place-items: center; text-align: center; text-decoration: none; border-style: dashed; }
   .boat.add .plus { font-size: 34px; line-height: 1; }
   .boat.add b { white-space: normal; }
-  @media (max-width: 640px) { body { padding: 18px; } }
+  @media (max-width: 640px) { body { padding: 18px; } .cols { columns: 1; } }
 </style>
 </head>
 <body>
@@ -72,6 +78,17 @@
   <h2>Cambridge Row Into the Third Dimension</h2>
   <img class="hero" src="assets/menu/race.jpg" alt="Cambridge rowing alongside Oxford on a tree-lined river">
 
+  <article class="story">
+    <p class="byline">From our river correspondent · Cambridge</p>
+    <div class="cols">
+      <p>Oxford has turned our boats into bananas! As you might expect, bananas aren’t easy to row straight. But Oxford
+        doesn’t know our little secret: the harder a boat is to steer, the higher the score you’ll earn for keeping it
+        straight. Coordinate with your teammates, discover the perfect asynchronous rowing pattern, master your banana
+        boat, and overtake Oxford!</p>
+      <p class="kicker">It’s time to turn Oxford’s sabotage into Cambridge’s advantage!</p>
+    </div>
+  </article>
+
   <div class="fleet-head"><b>Choose your boat</b><span>The higher the asymmetry, the harder it is to row straight</span></div>
   <div class="fleet" id="fleet"></div>
 
@@ -80,20 +97,13 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15h20l-2.5 3.5h-15z"/><path d="M7 15l-3-8M13 15l-3-8M19 15l-3-8"/></svg>
       Race
     </a>
-    <a class="btn ghost" href="scan/">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
-      Scan an object
-    </a>
   </div>
 
   <p class="tip">Hold the grey lens <span class="lens"></span> over one eye, keep both eyes open.</p>
 
   <nav>
-    <a href="pendulum/">Pendulum</a>
-    <a href="calibrate/">Calibrate</a>
     <a href="reveal/" target="_blank">Second screen</a>
     <a href="tracker/pair.html" target="_blank">Phone camera</a>
-    <a href="race/">2D prototype</a>
   </nav>
 
 <script type="module">
