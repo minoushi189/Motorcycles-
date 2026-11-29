@@ -68,8 +68,8 @@ function crewLayout(sim) {
   return { rowers, cox: cox ? r3(cox.seat) : null, waterZ: +(-sim.o[2]).toFixed(3), scale: +sim.scale.toFixed(4) };
 }
 
-async function syncRun(polygon, thicknessRatio, lengthM, onStep) {
-  const sim = new Simulation(simConfig(polygon, thicknessRatio, lengthM));
+async function syncRun(config, onStep) {
+  const sim = new Simulation(config);
   const crew = crewLayout(sim);
   sim.user.external = true;
   const steps = Math.round(SECONDS / sim.dt), every = Math.round(PATH_EVERY_S / sim.dt);
@@ -95,10 +95,39 @@ async function syncRun(polygon, thicknessRatio, lengthM, onStep) {
 export async function scoreObject(polygon, thicknessRatio, { lengthM = 0, onProgress = () => {} } = {}) {
   const mirror = polygon.map(([x, y]) => [x, -y]).reverse();          // reversed to keep it counter-clockwise
   const tick = (base) => (f) => { onProgress(base + f / 2); return new Promise((r) => setTimeout(r, 0)); };
-  const a = await syncRun(polygon, thicknessRatio, lengthM, tick(0));
+  const a = await syncRun(simConfig(polygon, thicknessRatio, lengthM), tick(0));
   if (!a.rowers) throw new Error('Too small: not even one rower fits on it. Use a longer object (or check its length).');
-  const b = await syncRun(mirror, thicknessRatio, lengthM, tick(0.5));
+  const b = await syncRun(simConfig(mirror, thicknessRatio, lengthM), tick(0.5));
   onProgress(1);
+  return { ...combine(a, b), thickness: hullThickness(polygon, thicknessRatio), lengthM: lengthM > 0 ? lengthM : 17 };
+}
+
+// The same score for a real 3D object (race-real/objects.js, made by scan/preload.mjs from a .glb): mesh = { pos, idx }
+// in metres, already in the engine's body frame (long axis +x, z up, centred on its bounding box), so the crew layout
+// returned fits the model as drawn. Its mirror image is the mesh reflected across y (winding reversed).
+export async function scoreMesh(mesh, { onProgress = () => {} } = {}) {
+  const pos = Array.from(mesh.pos), idx = Array.from(mesh.idx);
+  const mpos = pos.map((v, i) => (i % 3 === 1 ? -v : v)), midx = idx.slice();
+  for (let i = 0; i < midx.length; i += 3) { const t = midx[i + 1]; midx[i + 1] = midx[i + 2]; midx[i + 2] = t; }
+  const tick = (base) => (f) => { onProgress(base + f / 2); return new Promise((r) => setTimeout(r, 0)); };
+  const run = async (dof, t0, t1) => {
+    const a = await syncRun({ mesh: { pos, idx }, scale: 1, ...dof }, tick(t0));
+    if (!a.rowers) throw new Error('Too small: not even one rower fits on it.');
+    return combine(a, await syncRun({ mesh: { pos: mpos, idx: midx }, scale: 1, ...dof }, tick(t1)));
+  };
+  let res = await run({}, 0, 0.5);
+  // A round or narrow object (a pen) tips over whichever way round it is: its heel then says nothing about its
+  // asymmetry, only that it is unstable. Row it again held level (roll locked) and score its turning alone.
+  if (res.unstable) res = { ...(await run({ dof: { yaw: true, pitch: false, roll: false } }, 0.5, 0.75)), rollLocked: true };
+  onProgress(1);
+  let lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < pos.length; i++) { lo[i % 3] = Math.min(lo[i % 3], pos[i]); hi[i % 3] = Math.max(hi[i % 3], pos[i]); }
+  const L = hi[0] - lo[0];
+  return { ...res, thickness: (hi[2] - lo[2]) / L, lengthM: L };
+}
+
+// A run of the object and one of its mirror image -> the score
+function combine(a, b) {
   const yawAsym = (a.yaw - b.yaw) / 2, rollAsym = (a.roll - b.roll) / 2;
   // tipping over counts as asymmetry only when the mirror image stays upright (both tipping = just unstable)
   const capA = a.falls > 0 || a.maxRoll > 25, capB = b.falls > 0 || b.maxRoll > 25;
@@ -107,6 +136,5 @@ export async function scoreObject(polygon, thicknessRatio, { lengthM = 0, onProg
   const score = capsized ? 100 : Math.round(100 * (1 - Math.exp(-s / YAW_SCALE)));
   const drift = Math.max(-10, Math.min(10, Math.round(yawAsym * DRIFT_PER_DPS)));
   return { score, difficulty: difficultyOf(score).name, drift, yawAsym, rollAsym, capsized, unstable: capA && capB,
-    thickness: hullThickness(polygon, thicknessRatio), path: a.path, pathMirror: b.path, speed: a.speed,
-    rowers: a.rowers, falls: a.falls, seconds: SECONDS, crew: a.crew, lengthM: lengthM > 0 ? lengthM : 17 };
+    path: a.path, pathMirror: b.path, speed: a.speed, rowers: a.rowers, falls: a.falls, seconds: SECONDS, crew: a.crew };
 }

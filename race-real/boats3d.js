@@ -157,7 +157,7 @@ export async function createBoats3D() {
       root.add(rower);
       const mixer = new THREE.AnimationMixer(rower);
       mixer.clipAction(clip).play();
-      seats.push({ i, near, seatNode, baseZ, pivot, tilt, oar, oarX0: oar.rotation.x, mixer,
+      seats.push({ i, near, seatNode, baseZ, rx: 0, ry: 0, pivot, tilt, oar, oarX0: oar.rotation.x, mixer,
         pinX: pivot.position.x, pinY: pivot.position.y + tilt.position.y, pinZ: pivot.position.z, mirror: near ? -1 : 1 });
     }
     // the cox: a rower facing the bow at the stern seat, still
@@ -171,10 +171,14 @@ export async function createBoats3D() {
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY: WATER_Y });
   }
 
-  // ---- a scanned object as the boat (scan/: hull = { polygon, thickness, lengthM, crew, top, side }) ----
-  // The hull is the object's outline extruded to its height, at the size the physics engine floated it, with the top
-  // photo on its top face and the side photo along its sides. The crew is the engine's: a rower at each seat it found
-  // (fewer on a short object), on the side of its oar, the oar on a rigger strut out to the engine's pin, and a cox.
+  // ---- an object as the boat ----
+  // A scanned object (scan/: hull = { polygon, thickness, lengthM, crew, top, side }): the hull is the object's
+  // outline extruded to its height, at the size the physics engine floated it, with the top photo on its top face and
+  // the side photo along its sides. A ready-made object (race-real/objects.js: hull = { glb, matrix, lengthM, crew }):
+  // the hull is the 3D model itself, placed by hull.matrix in the engine's body frame, as the engine floated it.
+  // The crew is the engine's: a rower at each seat it found (fewer on a short object), on the side of its oar, the oar
+  // on a rigger strut out to the engine's pin, and a cox. Each oar's pin is set at the height where the oar, held in
+  // the rower's hands, buries its blade at the middle of the drive (seatOar), so hands and handles always meet.
   // The engine's body frame (x forward, y left = away from the camera's side... y < 0 is the player's side, z up) maps
   // to this file's model frame (bow +z, the near side -x, up y) as model = (body y, body z, body x).
   const oarBlade = new THREE.MeshStandardMaterial({ color: 0x7fb6d8, roughness: 0.35 });
@@ -182,13 +186,35 @@ export async function createBoats3D() {
   const texLoader = new THREE.TextureLoader();
   const loadTex = (url) => { const t = texLoader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 
-  function addObjectBoat(state, hull) {
+  async function addObjectBoat(state, hull) {
+    const model = hull.glb ? (await loader.loadAsync(hull.glb)).scene : null;
     const group = new THREE.Group(), root = new THREE.Group();
     group.add(root); group.scale.setScalar(SC); scene.add(group);
     const body = new THREE.Group();
     body.matrixAutoUpdate = false;
     body.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);      // body (x, y, z) -> model (y, z, x)
     root.add(body);
+    let lift = 0, deckZ = 0;
+    if (model) {
+      // the model, as the engine floated it; metal has no reflections to show here, so it is toned down to stay light
+      const place = new THREE.Group();
+      place.matrixAutoUpdate = false;
+      place.matrix.fromArray(hull.matrix);
+      place.add(model);
+      body.add(place);
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        o.material = o.material.clone();
+        if (o.material.metalness > 0.4) { o.material.metalness = 0.35; o.material.roughness = Math.max(0.3, o.material.roughness); }
+      });
+      body.updateMatrixWorld(true);
+      deckZ = new THREE.Box3().setFromObject(place).max.y;                // model y = body z: the highest point
+    } else ({ lift, deckZ } = extrudedHull(body, hull));
+    seatObjectCrew(state, hull, group, root, lift, deckZ);
+  }
+
+  // The scanned object's outline as a boat-shaped hull, in body; returns how far the engine's seats move up to its deck.
+  function extrudedHull(body, hull) {
 
     // hull, shaped like a boat: the object's outline (at the engine's size, centred on its bounding box) is the deck,
     // just above the water; below it the sides curve in, like a boat's bilge, to a keel along the outline's midline.
@@ -247,7 +273,10 @@ export async function createBoats3D() {
     const sideTex = hull.side ? loadTex(hull.side) : topTex;
     const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, color: sideTex ? 0xffffff : 0xd8c27a, roughness: 0.5, side: THREE.DoubleSide });
     body.add(new THREE.Mesh(geo, [topMat, sideMat]));
+    return { lift, deckZ };
+  }
 
+  function seatObjectCrew(state, hull, group, root, lift, deckZ) {
     const crew = hull.crew, waterY = crew.waterZ;                          // the waterline, model y
     const seats = [];
     crew.rowers.forEach((r, idx) => {
@@ -262,15 +291,15 @@ export async function createBoats3D() {
       root.add(rower);
       const mixer = new THREE.AnimationMixer(rower);
       mixer.clipAction(clip).play();
-      // oar on its swivel: a copy of the eight's, at the engine's pin, as high above the deck as in the eight
+      // oar on its swivel: a copy of the eight's, at the engine's pin (across and along), at the height that puts the
+      // blade in the water while the handle is in the hands
       const pivot = boatG.scene.getObjectByName(near ? 'OarPivot_1' : 'OarPivot_2').clone(true);
-      const pinX = r.pin[1], pinY = ry + 0.259, pinZ = r.pin[0];
+      const pinX = r.pin[1], pinZ = r.pin[0], mirror = near ? -1 : 1;
+      const { pinY, scale } = seatOar(rx, ry, rz, mirror, pinX, pinZ, waterY);
       pivot.position.set(pinX, pinY, pinZ);
       const tilt = pivot.children.find((c) => c.name.startsWith('OarTilt')), oar = tilt.children[0];
       oar.traverse((o) => { if (o.isMesh && o.material.name === 'Oar_Blade_Paint') o.material = oarBlade; });
-      const hp = pinY - waterY;                                             // pin height above the water
-      const scale = Math.max(1, Math.min(4, (hp + 0.12) / (BLADE_OUT * Math.sin(0.38))));
-      oar.scale.x = scale;                                                  // longer oars from a tall object
+      oar.scale.x = scale;                                                  // a longer oar only if the hands need it
       root.add(pivot);
       // rigger: two struts from the deck edge out to the pin
       const edge = new THREE.Vector3(r.pin[1] - r.side * 0.45, ry, 0), pin = new THREE.Vector3(pinX, pinY, pinZ);
@@ -283,10 +312,10 @@ export async function createBoats3D() {
         m.scale.y = len;
         root.add(m);
       }
-      seats.push({ i: idx + 1, near, seatNode: null, baseZ: rz, pivot, tilt, oar, oarX0: oar.rotation.x, mixer,
-        pinX, pinY, pinZ, mirror: near ? -1 : 1, obj: { hp, len: BLADE_OUT * scale }, bladeOut: BLADE_OUT * scale });
+      seats.push({ i: idx + 1, near, seatNode: null, baseZ: rz, rx, ry, pivot, tilt, oar, oarX0: oar.rotation.x, mixer,
+        pinX, pinY, pinZ, mirror, bladeOut: BLADE_OUT * scale });
     });
-    if (crew.cox) {
+    if (crew.cox && crew.cox[2] + lift > waterY + 0.05) {                 // not a cox sitting in the water (a fork's handle)
       const cox = cloneSkinned(rowerG.scene);
       cox.position.set(crew.cox[1], crew.cox[2] + lift, crew.cox[0]); cox.rotation.y = Math.PI;
       cox.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (o.material?.name === 'Rower_Body' && MATS.cox) o.material = MATS.cox; } });
@@ -297,6 +326,25 @@ export async function createBoats3D() {
     for (let i = 0; i < 8; i++) state.blades3d[3 * i + 2] = i < seats.length ? 0 : -1;   // -1: no rower at this seat
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY,
       tag: new THREE.Vector3(0, deckZ + 1.5, 0) });
+  }
+
+  // An object's oar: the handle is always in the hands (poseSeat aims it at them), so the blade's depth is set by the
+  // pin's height. Pick the height (and, if the hands end up beyond the handle, a longer oar) so that in the middle of
+  // the drive the line from the hands through the pin buries the blade's middle 8 cm under the water. The eight's oar:
+  // handle 0.8-1.18 m inboard of the pin, blade middle 2.25 m outboard.
+  const GRIP_M = 1.0, BLADE_MID_M = 2.25, BURY_M = 0.08;
+  function seatOar(rx, ry, rz, mirror, pinX, pinZ, waterY) {
+    sampleAt(clipTime(DRIVE / 2));
+    const hx = rx + mirror * lerpS(HAND, 3, 0), hy = ry + lerpS(HAND, 3, 1) + HANDLE_LIFT, hz = rz + lerpS(HAND, 3, 2);
+    const g = Math.hypot(hx - pinX, hz - pinZ) || 1;
+    let scale = 1, pinY = hy;
+    for (let i = 0; i < 6; i++) {
+      // blade middle = pinY - (hy - pinY) * r = waterY - BURY_M, with r = blade distance / hands distance from the pin
+      const r = (BLADE_MID_M * scale) / Math.hypot(g, hy - pinY);
+      pinY = (waterY - BURY_M + hy * r) / (1 + r);
+      scale = Math.max(1, Math.hypot(g, hy - pinY) / (GRIP_M * 1.1));
+    }
+    return { pinY, scale };
   }
 
   function resize(w, h) {
@@ -310,20 +358,11 @@ export async function createBoats3D() {
     s.mixer.setTime(t);
     sampleAt(t);
     if (s.seatNode) s.seatNode.position.z = s.baseZ + (lerpS(ROOTZ, 1, 0) - ROOTZ[0]);
-    const hx = s.mirror * lerpS(HAND, 3, 0), hy = lerpS(HAND, 3, 1) + HANDLE_LIFT, hz = s.baseZ + lerpS(HAND, 3, 2);
+    // the hands (middle of both wrists) where this rower sits: the oar's handle points straight at them
+    const hx = s.rx + s.mirror * lerpS(HAND, 3, 0), hy = s.ry + lerpS(HAND, 3, 1) + HANDLE_LIFT, hz = s.baseZ + lerpS(HAND, 3, 2);
     const dx = hx - s.pinX, dz = hz - s.pinZ, g = Math.hypot(dx, dz) || 1;
     s.pivot.rotation.set(0, Math.atan2(dz, -dx), 0);       // the pivot's -x (the handle) points at the hands
-    if (s.obj) {
-      // on an object the pin can sit high above the water: tilt the (longer) oar so the blade is buried on the
-      // drive and lifted on the recovery, rather than following the hands' height
-      const k = phase < DRIVE ? 0 : (phase - DRIVE) / (1 - DRIVE);
-      const lift = phase < DRIVE ? 0 : Math.pow(Math.sin(Math.min(1, k * 1.08) * Math.PI), 0.7);
-      const target = -0.1 + 0.32 * lift;                     // blade height above the water
-      s.tilt.rotation.set(0, 0, -Math.asin(Math.max(-0.95, Math.min(0.95, (s.obj.hp - target) / s.obj.len))));
-    } else {
-      const dyh = hy - s.pinY;
-      s.tilt.rotation.set(0, 0, -Math.asin(Math.max(-0.9, Math.min(0.9, dyh / g))));
-    }
+    s.tilt.rotation.set(0, 0, -Math.atan2(hy - s.pinY, g)); // ... and up or down to them
     // feather: square on the drive and at the catch, flat for the middle of the recovery
     let f = 0;
     if (phase >= DRIVE) {
@@ -386,5 +425,5 @@ export async function createBoats3D() {
     }
   }
 
-  return { canvas, addBoat, addObjectBoat, resize, render };
+  return { canvas, addBoat, addObjectBoat, resize, render, boats, poseSeat };
 }

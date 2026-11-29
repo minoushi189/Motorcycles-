@@ -61,9 +61,16 @@ The phone runs the tracker from GitHub Pages, so changes to `tracker/` reach it 
 
 ## Main menu and choosing your boat
 The main page (http://localhost:8000/) is a newspaper-style front page: **Race**, **Scan an object**, and a
-**Choose your boat** strip with the Cambridge eight (asymmetry 20, Easy) and every object you have scanned, each with
-its asymmetry score and difficulty. The chosen boat is the one raced. The fleet is kept in this browser
-(`race-real/fleet.js`, up to 12 boats).
+**Choose your boat** strip with the Cambridge eight (asymmetry 20, Easy), four ready-made objects and every object
+you have scanned, each with its asymmetry score and difficulty. The chosen boat is the one raced. Scanned boats are
+kept in this browser (`race-real/fleet.js`, up to 12).
+
+The ready-made objects are 3D models (`assets/objects/*.glb`), raced as the model itself at 50 times its real size:
+Banana (97, Hard), Fork (0, Easy, raced upside down so the crew sits on it), Pen (0, Easy) and Candy cane (92, Hard).
+`node scan/preload.mjs` scores them with the physics engine (the model and its mirror image rowed in perfect time;
+objects that tip over either way are scored held level) and writes `race-real/objects.js`. To add one, put its .glb
+in `assets/objects/`, add it to the list in `scan/preload.mjs`, run it, and add a top-view picture
+`assets/objects/<id>.png`.
 
 ## Scan an object (scan/)
 Upload a photo of an everyday object from above (put a bank card beside it to measure its real size) and, optionally,
