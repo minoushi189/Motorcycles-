@@ -42,7 +42,7 @@ leaderboard there: GitHub Pages only serves static files.)
   E switches the lens eye, H shows a small HUD (with the commentary as subtitles), `?debug` fps.
 - `scan/` scan an object: upload a photo from above (scored; put a bank card beside the object to measure it) and one
   from the side (sets the height, shown as its picture). Its outline is laid on its long side and floated at 50 times
-  its real size (or stretched to 17 m without a card); the physics engine (`physics/`) seats as many rowers as fit and
+  its real size (or made 12 m long without a card); the physics engine (`physics/`) seats as many rowers as fit and
   rows it in perfect sync together with its mirror image. How much it turns and heels gives an asymmetry score 0-100:
   Easy (0-29), Medium (30-64) or Hard (65-100). The more asymmetrical the object, the higher it scores and the harder
   it is to control. "Race with this object" opens `race-real/` with the object itself as Cambridge's boat: its

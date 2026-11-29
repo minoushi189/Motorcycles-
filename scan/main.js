@@ -82,7 +82,7 @@ function show(r) {
     `Turns ${turn.toFixed(2)}°/s to the ${side} when rowed in perfect time, and heels ${Math.abs(r.rollAsym).toFixed(2)}°.`,
     `In the race it pulls with a current of ${r.drift > 0 ? '+' : ''}${r.drift} (${r.drift === 0 ? 'none' : r.drift > 0 ? 'away from the camera: row slower to hold your line' : 'towards the bank: row faster to hold your line'}).`,
     r.lengthCm ? `Real length ${r.lengthCm.toFixed(1)} cm (measured with the card), so a ${r.lengthM.toFixed(1)} m boat with ${r.rowers} rower${r.rowers === 1 ? '' : 's'}.`
-      : `No bank card found next to it, so it is stretched to a 17 m boat (${r.rowers} rowers). Add a card to row it at its real size.`,
+      : `No bank card found next to it, so it is made a ${r.lengthM.toFixed(0)} m boat (${r.rowers} rowers). Add a card to row it at its real size.`,
     `Hull: ${r.top.aspect.toFixed(2)} as wide and ${r.thickness.toFixed(2)} as tall as it is long${r.side ? '' : ' (height guessed: add a side photo)'}; ${r.rowers} rowers fit on it; ${r.speed.toFixed(1)} m/s.`,
   ];
   if (r.unstable) lines.push('It is too tippy to row at all, mirror image included, so the score only reflects its turning.');
@@ -112,12 +112,13 @@ function drawPlot(r) {
   };
   line(r.pathMirror, 'rgba(170,182,189,0.7)', 2);
   line(r.path, '#f28dbd', 3);
-  // the hull's outline at the start, to scale (17 m long)
+  // the hull's outline at the start, to scale
+  const half = (r.lengthM || 17) / 2;
   x.fillStyle = 'rgba(242,141,189,0.35)'; x.strokeStyle = '#f28dbd'; x.lineWidth = 1.5;
   x.beginPath();
-  r.top.polygon.forEach(([a, b], i) => (i ? x.lineTo(X(a * 8.5), Y(b * 8.5)) : x.moveTo(X(a * 8.5), Y(b * 8.5))));
+  r.top.polygon.forEach(([a, b], i) => (i ? x.lineTo(X(a * half), Y(b * half)) : x.moveTo(X(a * half), Y(b * half))));
   x.closePath(); x.fill(); x.stroke();
-  x.fillStyle = '#aab6bd'; x.font = '13px system-ui'; x.fillText('start', X(-8.5), Y(0) + 26);
+  x.fillStyle = '#aab6bd'; x.font = '13px system-ui'; x.fillText('start', X(-half), Y(0) + 26);
 }
 
 $('race').onclick = () => {

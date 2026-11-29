@@ -166,6 +166,22 @@ const load3D = createBoats3D()
   .catch((e) => { console.warn('3D boats unavailable, drawing them instead:', e); });
 Promise.all([loadSceneryImages(), load3D]).then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
 
+// Back to the arcade's main page: a small button, shown before the start and after the finish only (no static
+// text on the scene during the race).
+const back = document.createElement('a');
+back.href = '../';
+back.textContent = '← Main menu';
+back.style.cssText = 'position:fixed;left:16px;top:16px;z-index:5;padding:9px 16px;border-radius:999px;font:600 15px system-ui,sans-serif;' +
+  'color:#0f2a3a;background:rgba(214,236,250,0.92);border:1px solid #8fc4e6;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,0.3);transition:opacity .4s';
+document.body.appendChild(back);
+let backShown = true;
+function showBack(on) {
+  if (on === backShown) return;
+  backShown = on;
+  back.style.opacity = on ? '1' : '0';
+  back.style.pointerEvents = on ? 'auto' : 'none';
+}
+
 // One stroke of the near side (Space or the tracker). The first one starts the race.
 function onStroke() {
   if (!st.ready || st.finished) return;
@@ -246,6 +262,7 @@ startLoop((dt, t, stats) => {
 
   // ----- clock -----
   if (st.started) st.tRace += dt;
+  showBack(!st.started || st.finished);
 
   // ----- steering: your stroke rate against the far side's -----
   const racing = st.started && !st.finished;
@@ -523,6 +540,8 @@ const INTRO = [
 ];
 const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';
 if (scanned) INTRO.push({ text: `Your object: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
+if (scanned && scannedHull) INTRO.push({ text: `You row the ${scanned.name} itself: ${scannedHull.crew.rowers.length} rower${scannedHull.crew.rowers.length === 1 ? '' : 's'} fit on it (a ${scannedHull.lengthM.toFixed(1)} m boat).`, color: '#ffe2a6' });
+if (scanned && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: '#ffb0a0' });
 if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
 
 function drawText(ctx, w, h, dt, stats, fwdSign) {

@@ -190,26 +190,62 @@ export async function createBoats3D() {
     body.matrix.set(0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1);      // body (x, y, z) -> model (y, z, x)
     root.add(body);
 
-    // hull: outline (scaled to metres) extruded to its height, centred like the engine's (bounding-box centre)
+    // hull, shaped like a boat: the object's outline (at the engine's size, centred on its bounding box) is the deck,
+    // just above the water; below it the sides curve in, like a boat's bilge, to a keel along the outline's midline.
+    // The top photo covers the deck; the side photo (stretched per column so only the object shows) wraps the sides.
+    const crewIn = hull.crew;
     let xl = Infinity, xh = -Infinity, yl = Infinity, yh = -Infinity;
     for (const [x, y] of hull.polygon) { xl = Math.min(xl, x); xh = Math.max(xh, x); yl = Math.min(yl, y); yh = Math.max(yh, y); }
     const k = hull.lengthM / (xh - xl), t = hull.thickness * hull.lengthM;
     const X0 = ((xl + xh) / 2) * k, Y0 = ((yl + yh) / 2) * k, L = (xh - xl) * k, W = (yh - yl) * k;
-    const shape = new THREE.Shape(hull.polygon.map(([x, y]) => new THREE.Vector2(x * k - X0, y * k - Y0)));
-    const hasSide = !!hull.side;
-    const uv = {
-      generateTopUV(g, vs, a, b, c) {
-        return [a, b, c].map((i) => new THREE.Vector2((vs[3 * i] + L / 2) / L, (vs[3 * i + 1] + W / 2) / W));
-      },
-      generateSideWallUV(g, vs, a, b, c, d) {
-        return [a, b, c, d].map((i) => new THREE.Vector2((vs[3 * i] + L / 2) / L, hasSide ? vs[3 * i + 2] / t : 0.5));
-      },
+    const P = hull.polygon.map(([x, y]) => [x * k - X0, y * k - Y0]);
+    const waterB = crewIn.waterZ;                                         // the waterline, body z
+    const freeboard = Math.max(0.12, Math.min(t / 2 - waterB, 0.035 * L)); // boat-like: low above the water
+    const deckZ = waterB + freeboard, keelZ = waterB - Math.max(0.25, 0.04 * L);
+    const lift = deckZ - t / 2;                                           // the engine's deck was the slab's top
+    // the outline's midline at x (half-way between its outermost edges there): where the keel runs
+    const midY = (x0) => {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 0; i < P.length; i++) {
+        const [ax, ay] = P[i], [bx, by] = P[(i + 1) % P.length];
+        if ((ax - x0) * (bx - x0) > 0 || ax === bx) continue;
+        const y = ay + ((x0 - ax) / (bx - ax)) * (by - ay);
+        lo = Math.min(lo, y); hi = Math.max(hi, y);
+      }
+      return lo <= hi ? (lo + hi) / 2 : 0;
     };
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 1, steps: 1, UVGenerator: uv });
-    geo.translate(0, 0, -t / 2);
+    const RINGS = 7, n = P.length, pos = [], uvs = [], idx = [];
+    const mids = P.map(([x]) => midY(x));
+    // sides: ring 0 is the deck edge, ring RINGS the keel
+    for (let j = 0; j <= RINGS; j++) {
+      const f = j / RINGS, shrink = Math.sqrt(Math.max(0, 1 - f * f)), z = deckZ + (keelZ - deckZ) * f;
+      for (let i = 0; i <= n; i++) {                                      // the seam vertex repeated for the texture
+        const [x, y] = P[i % n], m = mids[i % n];
+        pos.push(x * (1 - 0.06 * f), m + (y - m) * shrink, z);            // a slight rake at the ends too
+        uvs.push((x + L / 2) / L, 1 - f);
+      }
+    }
+    const row = n + 1;
+    for (let j = 0; j < RINGS; j++) for (let i = 0; i < n; i++) {
+      const a = j * row + i, b = a + 1, c = a + row, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const sideCount = idx.length;
+    // deck: the outline itself, flat
+    const base = pos.length / 3;
+    for (const [x, y] of P) { pos.push(x, y, deckZ); uvs.push((x + L / 2) / L, (y + W / 2) / W); }
+    const tris = THREE.ShapeUtils.triangulateShape(P.map(([x, y]) => new THREE.Vector2(x, y)), []);
+    for (const [a, b, c] of tris) idx.push(base + a, base + b, base + c);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idx);
+    geo.addGroup(0, sideCount, 1); geo.addGroup(sideCount, idx.length - sideCount, 0);
+    geo.computeVertexNormals();
     const topTex = hull.top ? loadTex(hull.top) : null;
-    const topMat = new THREE.MeshStandardMaterial({ map: topTex, color: topTex ? 0xffffff : 0xd8c27a, roughness: 0.6 });
-    const sideMat = hasSide ? new THREE.MeshStandardMaterial({ map: loadTex(hull.side), roughness: 0.6 }) : topMat;
+    const topMat = new THREE.MeshStandardMaterial({ map: topTex, color: topTex ? 0xffffff : 0xd8c27a, roughness: 0.55, side: THREE.DoubleSide });
+    const sideTex = hull.side ? loadTex(hull.side) : topTex;
+    const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, color: sideTex ? 0xffffff : 0xd8c27a, roughness: 0.5, side: THREE.DoubleSide });
     body.add(new THREE.Mesh(geo, [topMat, sideMat]));
 
     const crew = hull.crew, waterY = crew.waterZ;                          // the waterline, model y
@@ -217,7 +253,7 @@ export async function createBoats3D() {
     crew.rowers.forEach((r, idx) => {
       const near = r.side < 0;                                              // the player's side, nearer the camera
       // rower: on the deck, inboard of its pin by the same 0.85 m as in the eight, just bowwards of the pin
-      const rx = r.pin[1] - r.side * 0.85, ry = r.seat[2], rz = r.pin[0] + 0.17;
+      const rx = r.pin[1] - r.side * 0.85, ry = r.seat[2] + lift, rz = r.pin[0] + 0.17;
       const rower = cloneSkinned(rowerG.scene);
       rower.position.set(rx, ry, rz);
       if (near) rower.scale.x = -1;
@@ -228,7 +264,7 @@ export async function createBoats3D() {
       mixer.clipAction(clip).play();
       // oar on its swivel: a copy of the eight's, at the engine's pin, as high above the deck as in the eight
       const pivot = boatG.scene.getObjectByName(near ? 'OarPivot_1' : 'OarPivot_2').clone(true);
-      const pinX = r.pin[1], pinY = r.seat[2] + 0.259, pinZ = r.pin[0];
+      const pinX = r.pin[1], pinY = ry + 0.259, pinZ = r.pin[0];
       pivot.position.set(pinX, pinY, pinZ);
       const tilt = pivot.children.find((c) => c.name.startsWith('OarTilt')), oar = tilt.children[0];
       oar.traverse((o) => { if (o.isMesh && o.material.name === 'Oar_Blade_Paint') o.material = oarBlade; });
@@ -237,7 +273,7 @@ export async function createBoats3D() {
       oar.scale.x = scale;                                                  // longer oars from a tall object
       root.add(pivot);
       // rigger: two struts from the deck edge out to the pin
-      const edge = new THREE.Vector3(r.pin[1] - r.side * 0.45, r.seat[2], 0), pin = new THREE.Vector3(pinX, pinY, pinZ);
+      const edge = new THREE.Vector3(r.pin[1] - r.side * 0.45, ry, 0), pin = new THREE.Vector3(pinX, pinY, pinZ);
       for (const dz of [-0.3, 0.3]) {
         edge.z = pinZ + dz;
         const dir = new THREE.Vector3().subVectors(pin, edge), len = dir.length();
@@ -252,7 +288,7 @@ export async function createBoats3D() {
     });
     if (crew.cox) {
       const cox = cloneSkinned(rowerG.scene);
-      cox.position.set(crew.cox[1], crew.cox[2], crew.cox[0]); cox.rotation.y = Math.PI;
+      cox.position.set(crew.cox[1], crew.cox[2] + lift, crew.cox[0]); cox.rotation.y = Math.PI;
       cox.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (o.material?.name === 'Rower_Body' && MATS.cox) o.material = MATS.cox; } });
       root.add(cox);
       const m = new THREE.AnimationMixer(cox); m.clipAction(clip).play(); m.setTime(FINISH_T * 0.15);
@@ -260,7 +296,7 @@ export async function createBoats3D() {
     state.blades3d = new Float32Array(24);
     for (let i = 0; i < 8; i++) state.blades3d[3 * i + 2] = i < seats.length ? 0 : -1;   // -1: no rower at this seat
     boats.push({ state, group, root, seats, visible: true, seed: boats.length * 2.7 + 0.6, waterY,
-      tag: new THREE.Vector3(0, t / 2 + 1.5, 0) });
+      tag: new THREE.Vector3(0, deckZ + 1.5, 0) });
   }
 
   function resize(w, h) {

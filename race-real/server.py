@@ -76,6 +76,13 @@ def save_photo(data_url, name):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # The site changes often while we work on it: make the browser check every file again (an unchanged file is
+    # still answered with a short 304), so an edited page or module is never run from an old cached copy.
+    def end_headers(self):
+        if not self.path.startswith('/api/'):
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
     def send_json(self, code, obj):
         body = json.dumps(obj).encode('utf-8')
         self.send_response(code)

@@ -16,3 +16,5 @@ List every open-source library, model, sound and image used (CamHack rule).
 ## Scan (scan/) and physics (physics/)
 - Object-boat physics engine (physics/): written by the team.
 - Outline finding (scan/outline.js) and the asymmetry test (scan/asymmetry.js): written by the team.
+- Main menu background (assets/menu/race.jpg): a frame rendered by race-real/ (the Park2 photo above, credited there,
+  and the team's 3D boats).

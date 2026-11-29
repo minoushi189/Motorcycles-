@@ -32,6 +32,9 @@
   button:disabled{opacity:.45;cursor:default}
   canvas.plot{width:100%;height:auto;background:#0c1216;border-radius:10px;display:block}
   a{color:#9fd0ee}
+  a.back{display:inline-block;margin:0 0 16px;padding:9px 16px;border-radius:999px;font:600 15px system-ui;color:#0f2a3a;
+    background:#d6ecfa;border:1px solid #8fc4e6;text-decoration:none}
+  a.back:hover{background:#e8f5fd}
   .explain{margin:0 0 18px;line-height:1.55;color:#c3ccd2}
   .explain b{color:#e8eef2}
   .levels{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
@@ -42,9 +45,10 @@
 </head>
 <body>
 <main>
+  <a class="back" href="../">← Main menu</a>
   <h1>Scan an object</h1>
   <p class="lead">Two photos of an everyday object. Its outline becomes the hull of a rowing boat (laid on its long side,
-    at 50 times its real size if a bank card lies next to it in the top photo, otherwise stretched to 17 m), the physics
+    at 50 times its real size if a bank card lies next to it in the top photo, otherwise made 12 m long), the physics
     engine rows it with both sides perfectly in time, and the way it turns and heels gives its <b>asymmetry score</b>:
     0 = rows dead straight, 100 = hopelessly lopsided.</p>
   <div class="card explain">
@@ -89,7 +93,7 @@
       <button id="race">Race with this object</button>
     </div>
   </section>
-  <p class="hint" style="margin-top:20px"><a href="../">Back to the arcade</a></p>
+  <p style="margin-top:20px"><a class="back" href="../">← Main menu</a></p>
 </main>
 <script type="module" src="./main.js"></script>
 </body>
