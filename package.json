@@ -1,0 +1,1 @@
+{"name": "pulfrich-arcade", "private": true, "type": "module", "scripts": {"test": "node physics/tools/test_physics.mjs", "example": "node physics/examples/minimal.mjs"}, "main": "physics/index.js"}

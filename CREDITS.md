@@ -12,6 +12,7 @@ Every open-source library, model and image used (CamHack rule).
   (examples/textures/waternormals.jpg); three.js is MIT. The texture's own licence is not confirmed.
 
 ## Made by the team
+- Boat physics engine (physics/): hydrodynamics, rigid-body sim, crew and oars.
 - 3D models of the coxed eight and the rower with its stroke animation (assets/models/eight.glb, rower.glb).
 - Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code
   (race-real/; gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
