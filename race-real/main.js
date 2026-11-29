@@ -134,10 +134,11 @@ const objectPicReady = () => objectPic.complete && objectPic.naturalWidth > 0;
 
 // Points (0-100): how straight you rowed x how hard your boat is to row straight.
 //  - Straightness (0-100): your path is sampled every metre down the course and compared with your starting line (the
-//    distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
+//    distance from the camera you started at): 100 / (1 + (RMS error / STRAIGHT_HALF_M)²), a gentle curve that never
+//    reaches 0: none scores 100, 1 m 92, a whole course along the near bank (~3 m) 58, STRAIGHT_HALF_M 50, 7 m 20.
 //  - x the boat's asymmetry (0-100, fleet.js): from ASYM_BASE at asymmetry 0 to 1 at asymmetry 100, so only a very
 //    asymmetric boat rowed dead straight scores 100 (a symmetric one at most 100 x ASYM_BASE).
-const PATH_MAX = 400, STRAIGHT_ZERO_M = 3.0, ASYM_BASE = 0.5;
+const PATH_MAX = 400, STRAIGHT_HALF_M = 3.5, ASYM_BASE = 0.5;
 const asymScore = Math.max(0, Math.min(100, Number(scanned.score) || 0));
 const asymMult = Math.round(100 * (ASYM_BASE + (1 - ASYM_BASE) * (asymScore / 100))) / 100;   // 2 decimals, as shown
 const path = { m: new Float32Array(PATH_MAX), z: new Float32Array(PATH_MAX), n: 0, idealZ: Z_PLAYER };
@@ -286,7 +287,7 @@ function finishRace() {
   let sq = 0;
   for (let i = 0; i < path.n; i++) { const e = path.z[i] - path.idealZ; sq += e * e; }
   const rms = path.n ? Math.sqrt(sq / path.n) : 0;
-  st.straight = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
+  st.straight = Math.round(100 / (1 + (rms / STRAIGHT_HALF_M) ** 2));
   st.points = Math.round(st.straight * asymMult);
   const marginM = COURSE_M - st.oxM, marginS = st.oxFinishT >= 0 ? st.tRace - st.oxFinishT : 0;
   say(st.won ? (marginM > 10 ? 'win_big' : 'win_close') : (marginS < 2 ? 'lose_close' : 'lose_big'));

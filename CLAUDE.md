@@ -39,7 +39,7 @@ objects sit at the screen plane. How to run: README.md.
   Object rowers hold their oar handles: each oar points at its rower's hands, and its pin height is set so the blade
   is buried mid-drive (boats3d.js seatOar).
 - A seagull flies the other way every ~18 s and pops out in front of the screen.
-- Finish: points 0-100 = how straight you held your starting line (0-100 from the RMS from it) x the boat's
+- Finish: points 0-100 = how straight you held your starting line (100 / (1 + (RMS from it / 3.5 m)²): lenient, never 0) x the boat's
   asymmetry (x0.5 at asymmetry 0 up to x1 at 100, ASYM_BASE in main.js), a map of your path, then the
   leaderboard: the shared online board (names + scores, Supabase) when shared/supabase-config.js is filled in;
   otherwise, or when it can't be reached, the laptop board saved by server.py (with an optional webcam photo).
