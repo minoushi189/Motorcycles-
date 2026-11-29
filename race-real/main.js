@@ -41,7 +41,7 @@ import { createBoats3D } from './boats3d.js';
 import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 import { createCrash } from './crash.js';
-import { createPhysicsBoat } from './physics-boat.js';
+import { createPhysicsBoat, TUNE as PB_TUNE } from './physics-boat.js';
 import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -134,16 +134,18 @@ const commentary = createCommentary({ onLine: (line) => { st.subtitle = line; st
 
 // Settings (S): the phone camera's stroke detection (sent to the phone) and how strokes row the boat. Closing it
 // before the start forgets the test strokes' rate, so the race starts clean.
-const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(farRate()); } });
-const strokes = createStrokes(onStroke, farRate(), {
+// your measured rate starts at the rate that rows straight (physics-boat.js steers by it), not the far side's
+const startRate = () => PB_TUNE.straightSpm / 60;
+const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(startRate()); } });
+const strokes = createStrokes(onStroke, startRate(), {
   rateKeep: () => settings.game.rateSmoothing / 100,
   usePhone: () => settings.game.usePhone,
   onPhone: (m) => settings.onPhone(m),
 });
 settings.attach(strokes);
-// Pause (its button while racing, or P): the race freezes and shows the Responsiveness slider (pause.js)
+// Pause (its button while racing, or P): the race freezes and shows the turning sliders (pause.js)
 const pause = createPause({ settings, onResume: () => strokes.resume() });
-pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
+pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
 pb.reset(drift);
 
 const st = {
@@ -251,7 +253,7 @@ function resetRace() {
   pb.farSpm = settings.game.farRate; pb.reset(drift);
   eight.Z = Z_PLAYER; eight.yaw = 0; eight.extNear = eight.extFar = pb.phaseNear;
   oxford.phaseNear = oxford.phaseFar = 0.93; oxford.Z = Z_OXFORD; st.lastShoveT = -99;
-  strokes.reset(farRate());  // the next stroke starts the race with your rate = the far side's
+  strokes.reset(startRate());  // the next stroke starts the race with your rate = the one that rows straight
 }
 function finishRace() {
   st.finished = true; st.camFinishT = st.tRace; st.oxMAtFinish = st.oxM;
@@ -301,7 +303,7 @@ startLoop((dt, t, stats) => {
   const racing = st.started && !st.finished;
   eight.nearRate = strokes.rate;
   pb.rateSpm = strokes.rate * 60;
-  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
+  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
   pb.update(dt, !st.started ? 'wait' : st.finished ? 'paddle' : 'race');
   eight.yaw = pb.yaw;
   eight.Z = Z_PLAYER + pb.lateral;

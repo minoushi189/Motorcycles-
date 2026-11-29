@@ -14,6 +14,8 @@ export const GAME_DIALS = [
     help: 'The far side rows itself at this rate. Your rowers pull 50% harder, so you go straight well below it (about 23 against 30).' },
   { key: 'turnResist', label: 'Turn resistance', min: 5, max: 100, step: 5, def: 10, fmt: (v) => `${v}%`,
     help: 'How hard the water holds the hull on its heading (physics: the hull\'s yaw damping). Lower turns more for the same uneven stroke.' },
+  { key: 'turnBoost', label: 'Angular acceleration', min: 0, max: 5, step: 0.5, def: 2, fmt: (v) => `${v}×`,
+    help: 'How hard each stroke turns the boat: row faster or harder than 23 a minute and it turns away from you, slower, lighter or late and it turns towards you. Higher = fewer strokes to change direction (2× ≈ 3 strokes for 10°); 0 = the physics alone.' },
   { key: 'responsiveness', label: 'Responsiveness', min: 0, max: 150, step: 10, def: 100, fmt: (v) => `${v}%`,
     help: 'How quickly the boat answers your strokes: how soon and how far it turns, and how fast it gets up to speed. 0% = a real eight (slow and heavy), 100% = a lively game boat, 150% = twitchy.' },
   { key: 'rateSmoothing', label: 'Rate smoothing', min: 0, max: 80, step: 5, def: 50, fmt: (v) => `${v}%`,

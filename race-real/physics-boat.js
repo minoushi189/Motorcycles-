@@ -14,6 +14,7 @@
 //   pb.scrape(dt, k)                  drag (scraping along a limit, touching Oxford)
 //   pb.rateSpm, pb.farSpm, pb.turnResist   inputs read live (your measured rate, the far side's, the hull's grip)
 //   pb.agility                         input read live: the Responsiveness dial, 0 = a real eight .. 1 = TUNE .. 1.5
+//   pb.turnBoost                       input read live: the Angular acceleration dial, x TUNE.steerAcc
 //
 // Mapping to the race:
 //  - Your side is the engine's player side (y < 0, towards the camera). Each stroke() starts one stroke cycle;
@@ -52,6 +53,9 @@ export const TUNE = {
                          // (drift 5 ≈ rowing 3 a minute off the far side's rate to hold your line)
   yawGain: 6,            // x the engine's yaw acceleration (and the trim): higher = the heading answers faster
   turnAssist: 0.6,       // 1/s: cancels this much of the hull's yaw damping (bigger turns from the same uneven stroke)
+  steerAcc: 0.25,        // rad/s²: yaw acceleration per 100% of your rate x power above straightSpm, at Angular acceleration 1x
+  steerAway: 2,          // x the steering when you row faster than straight (away from the camera)
+  straightSpm: 23,       // your rate that goes straight (the engine's own balance is about here too)
   surgeGain: 2.5,        // x the engine's gain in forward speed while below boostBelow x uRef (fading in over the
   boostBelow: 0.85,      // last quarter of uRef): gets up to speed sooner after the start or a bump, cruise untouched
   restitution: 0.6,     // collisions with the bank / buoys: how much of the speed INTO the limit comes back out
@@ -97,6 +101,7 @@ const CONFIG = {
 
 // the engine's drive fraction at a stroke rate (as its strokeState)
 const driveFrac = (rate) => Math.min(0.5, Math.max(0.3, 0.82 / (60 / Math.max(1, rate))));
+
 // engine stroke phase -> eight.js's phase (drive 0..DRIVE, recovery DRIVE..WAIT, frontstops WAIT..1 then catch)
 function toEightPhase(phase, rate) {
   const D = driveFrac(rate);
@@ -116,6 +121,7 @@ export function createPhysicsBoat() {
     farSpm: TUNE.farSpm,
     turnResist: TUNE.clarkeScale,
     agility: 1,                                             // the Responsiveness dial: 0 = a real eight, 1 = TUNE's gains
+    turnBoost: 1,                                           // the Angular acceleration dial: x TUNE.steerAcc
     reset(drift = 0) {
       farPower = 1 - drift * TUNE.driftPower;
       sim = new Simulation({ ...CONFIG, mesh, hydro: { clarkeScale: out.turnResist }, stroke: { ai_rate: out.farSpm, ai_power: farPower } });
@@ -145,6 +151,15 @@ export function createPhysicsBoat() {
       // agility gains for this frame, scaled by the Responsiveness dial (0 = none, 1 = TUNE's values)
       const ag = Math.max(0, out.agility);
       const yawGain = 1 + (TUNE.yawGain - 1) * ag, turnAssist = TUNE.turnAssist * ag, surgeGain = 1 + (TUNE.surgeGain - 1) * ag;
+      // steering by your strokes (the Angular acceleration dial): a yaw acceleration in proportion to how far your
+      // stroke rate x power is above (turn away from the camera) or below (towards) TUNE.straightSpm. Your rate is the
+      // race's measured one, which changes at every stroke and falls while a stroke is overdue, so one extra, late or
+      // missed stroke turns the boat at once, with no swing within each stroke. The engine's crew is power-limited
+      // (above ~23/min more strokes hardly add push), so without this rowing faster barely turns the boat away.
+      // The current (drift) moves the balance as it moves the far side's power.
+      // Turning away gets TUNE.steerAway x as much: rowing slower already turns the engine's boat towards you.
+      const rel = (out.rateSpm * power) / (TUNE.straightSpm * farPower) - 1;
+      const steer = paddling ? 0 : TUNE.steerAcc * Math.max(0, out.turnBoost) * (rel > 0 ? TUNE.steerAway * rel : rel);
       acc += Math.min(dt, 0.1);
       while (acc >= sim.dt) {
         if (!paddling) {
@@ -173,7 +188,8 @@ export function createPhysicsBoat() {
         const lim = (TUNE.maxYawDeg * Math.PI) / 180;
         const over = psi > lim ? psi - lim : psi < -lim ? psi + lim : 0;
         const rudder = (over ? -TUNE.rudderK * over - TUNE.rudderC * sim.qd[0] : 0) + turnAssist * sim.qd[0];
-        sim.qd[0] = q0 + yawGain * (sim.qd[0] - q0 + TUNE.yawTrim * sim.dt) + rudder * sim.dt;
+        const steerNow = over * steer > 0 ? 0 : steer;      // the cox holds the limit: steering can't push past it
+        sim.qd[0] = q0 + yawGain * (sim.qd[0] - q0 + TUNE.yawTrim * sim.dt) + (rudder + steerNow) * sim.dt;
         sim.updateOmega();
         acc -= sim.dt;
       }
