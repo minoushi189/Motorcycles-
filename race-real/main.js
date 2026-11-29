@@ -45,7 +45,7 @@ import { createPhysicsBoat, TUNE as PB_TUNE } from './physics-boat.js';
 import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
-const COURSE_M = 250;              // start line to finish line (course metres)
+const COURSE_M = 187.5;            // start line to finish line (course metres; 75% of the first 250)
 const CAM_V = 4.5;                 // Cambridge's cruising speed (m/s): ~56 s clean
 const OX_V = 4.0 * 0.7;            // Oxford's (m/s): 30% below its old 4.0, before pacing
 // Oxford's pacing: its speed x (1 - OX_PACE tanh(lead / OX_PACE_M)), lead = metres Oxford is ahead of Cambridge:

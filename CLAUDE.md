@@ -28,7 +28,7 @@ objects sit at the screen plane. How to run: README.md.
   bump the near bank or the buoy line at the limits: a rigid-body impact at the touching point (bow, stern or end
   blade) bounces the hull off with 60% of its speed into the limit and swings it away; friction takes forward speed
   in proportion to the hit; a little drag while scraping. A DRIFT current (?drift=) makes the far side row a little harder or softer.
-- Race Oxford (dark blue, further out) over 250 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
+- Race Oxford (dark blue, further out) over 187.5 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
   itself on you (eased): down to 65% when well ahead, up to 135% when well behind, still slower than a clean
   Cambridge (4.5 m/s). Touching Oxford (hulls and inner oars only) shoves it aside and slows you a little; the first
   touch is a crash (crash.js): a synthesized crunch (Web Audio, after the first key press or click), a starburst,
