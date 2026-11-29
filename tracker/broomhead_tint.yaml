@@ -1,0 +1,7 @@
+# Optional variant: training frames augmented with blue/purple/pink colour gels (broom_augment.py --tint-prob).
+# Same originals as broomhead.yaml; validation is the same video set.
+path: datasets
+train: broomhead_tint/images/train
+val: broomhead/images/val
+names:
+  0: broomhead

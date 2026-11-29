@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Broom tracker</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#101312;--panel:#1a1f1d;--line:#2c3431;--ink:#e9ece9;--muted:#9aa5a0;--ok:#7bd88f;--warn:#ffb454;--bad:#ff6b6b;--est:#ffd84d;--zero:#4da3ff}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;padding:14px;min-height:100vh}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.stage{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden;align-self:start}
+#view{display:block;width:100%;height:auto;cursor:crosshair}
+#alert{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--bad);color:#200;font-weight:700;padding:6px 14px;border-radius:999px;display:none}
+#hint{position:absolute;left:12px;bottom:10px;right:12px;color:#fff;text-shadow:0 1px 3px #000;font-size:13px}
+aside{display:flex;flex-direction:column;gap:12px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+h1{font-size:17px;margin:0 0 2px}h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+p{margin:0;color:var(--muted)}
+button,select,input[type=file]{font:inherit;color:var(--ink);background:#252c29;border:1px solid var(--line);border-radius:7px;padding:6px 10px;margin:0 6px 6px 0;cursor:pointer}
+button.on{background:#2f4a3a;border-color:var(--ok)}
+select{max-width:100%}
+label{display:flex;align-items:center;gap:8px;margin:4px 0;color:var(--muted)}
+input[type=range]{flex:1}
+.big{font:700 34px/1.1 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.row{display:flex;justify-content:space-between;gap:8px;font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.row span:first-child{color:var(--muted)}
+#graph{width:100%;height:110px;display:block;background:#0b0d0c;border-radius:6px}
+#log{max-height:110px;overflow:auto;font:12px ui-monospace,Consolas,monospace;color:var(--muted)}
+.state-detected{color:var(--ok)}.state-clipped{color:var(--est)}.state-predicted{color:var(--warn)}.state-lost{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <div class="stage">
+    <canvas id="view" width="960" height="540" aria-label="Camera view with tracking overlay"></canvas>
+    <div id="alert" role="status">Broomhead out of view</div>
+    <div id="hint"></div>
+  </div>
+  <aside>
+    <section>
+      <h1>Broom tracker</h1>
+      <p>Horizontal image velocity of the broomhead, px/s, + = right. Runs locally in this browser; nothing is uploaded.</p>
+    </section>
+    <section>
+      <h2>Source</h2>
+      <button id="srcSynth" class="on">Synthetic demo</button><button id="srcCam">Webcam</button>
+      <select id="camSel" aria-label="Camera"><option value="">Default camera</option></select>
+      <input id="file" type="file" accept="video/*" aria-label="Open a video file">
+      <label><input id="mirror" type="checkbox"> Mirror (selfie view)</label>
+    </section>
+    <section>
+      <h2>Detector</h2>
+      <button id="modeColor" class="on">Colour lock</button><button id="modeMotion">Motion</button>
+      <label>Tolerance <input id="tol" type="range" min="0.015" max="0.12" step="0.005" value="0.05"></label>
+      <label>Min size <input id="minArea" type="range" min="0.0005" max="0.02" step="0.0005" value="0.002"></label>
+      <p id="detHelp">Click the broomhead in the picture to lock its colour.</p>
+    </section>
+    <section>
+      <h2>Velocity</h2>
+      <div class="big" id="vx">--</div>
+      <div class="row"><span>state</span><span id="state">--</span></div>
+      <div class="row"><span>visible</span><span id="vis">--</span></div>
+      <div class="row"><span>dx from x₀</span><span id="dx">--</span></div>
+      <div class="row"><span>speed</span><span id="vxw">--</span></div>
+      <div class="row"><span>frame</span><span id="res">--</span></div>
+      <canvas id="graph" width="600" height="220" aria-label="Velocity over the last 6 seconds"></canvas>
+      <p style="margin-top:6px">Z = set x₀ (needs a fully visible head) · P = pause</p>
+    </section>
+    <section>
+      <h2>Exits</h2>
+      <div id="log">none yet</div>
+    </section>
+  </aside>
+</main>
+<script type="module" src="./broom-demo.js"></script>
+</body>
+</html>

@@ -10,5 +10,7 @@ A 3D boat race that costs £1, needs one grey lens, and only works because your 
 - `pendulum/` Milestone 1 demo (works now). `race/` the game (starter works now). `reveal/` second screen (starter works now).
 - `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `pi/` fan notes. `shared/` maths and helpers used by everything.
 
+- [YOLO broomhead tracker](tracker/README.md) for webcam and video input.
+
 ## Glasses
 Cardboard paddle with smoke-grey plastic (report cover) over ONE eyehole, 1-3 layers. Grey only; red/blue or cinema 3D glasses do not work.

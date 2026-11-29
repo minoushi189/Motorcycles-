@@ -1,0 +1,5 @@
+# Dataset root defaults to this YAML's directory.
+train: datasets/broomhead/images/train
+val: datasets/broomhead/images/val
+names:
+  0: broomhead
