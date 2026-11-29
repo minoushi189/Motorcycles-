@@ -7,7 +7,7 @@
 // shared/depth.js); velocityForDepth gives its screen speed, and everything else that is still in the water moves at
 // that speed scaled by distance (flat travelling scroll, as in the video).
 //
-// Rowing steers. You row the near side (Space, or the arm tracker's 'stroke' messages: one stroke each); the far
+// Rowing steers. You row the near side (Space: one stroke each); the far
 // side rows by itself at a steady FAR_RATE. The boat turns towards the side that rows slower: row slower than the
 // far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
 // (higher, smaller). It starts side-on and turns up to 30° either way. Its blades bump the camera's bank or the
@@ -132,7 +132,7 @@ const load3D = createBoats3D()
   .catch((e) => { console.warn('3D boats unavailable, drawing them instead:', e); });
 Promise.all([loadSceneryImages(), load3D]).then(() => { st.ready = true; }).catch((e) => { st.error = e.message; });
 
-// One stroke of the near side (Space or the tracker). The first one starts the race.
+// One stroke of the near side (Space). The first one starts the race.
 function onStroke() {
   if (!st.ready || st.finished) return;
   if (!st.started) startRace();
