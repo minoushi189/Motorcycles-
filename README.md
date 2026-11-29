@@ -45,7 +45,9 @@ leaderboard there: GitHub Pages only serves static files.)
   its real size (or made 12 m long without a card); the physics engine (`physics/`) seats as many rowers as fit and
   rows it in perfect sync together with its mirror image. How much it turns and heels gives an asymmetry score 0-100:
   Easy (0-29), Medium (30-64) or Hard (65-100). The more asymmetrical the object, the higher it scores and the harder
-  it is to control. "Race with this object" opens `race-real/` with the object itself as Cambridge's boat: its
+  it is to control. Every scanned object joins your fleet (kept in this browser, `race-real/fleet.js`, up to 12): the
+  main page's "Choose your boat" strip shows the Cambridge eight (asymmetry 20, Easy) and every scanned boat with its
+  score and difficulty, and the chosen one is raced. "Race with this object" opens `race-real/` with the object itself as Cambridge's boat: its
   outline as the hull (top photo on top, side photo along the sides) with the engine's crew, so a short object has
   fewer rowers, plus its current, picture and difficulty (`?object=none` races the eight instead). The scoring
   is `scan/analyse.js` (`analyseObject(topImage, sideImage)`), usable from any capture flow.

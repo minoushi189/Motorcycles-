@@ -16,6 +16,7 @@
 // (or made 12 m long) and rows it in perfect sync, mirror and all. Everything runs in the browser, no network.
 import { imageToOutline } from './outline.js';
 import { scoreObject } from './asymmetry.js';
+import { addBoat } from '../race-real/fleet.js';
 
 export const BOAT_PER_CM = 0.5;          // metres of boat per cm of object (scaled up 50 times)
 export const DEFAULT_BOAT_M = 12;        // without a measured length: a boat a bit shorter than an eight (17.6 m)
@@ -33,10 +34,9 @@ export async function analyseObject(topImage, sideImage = null, { lengthCm = 0, 
     top: { polygon: top.polygon, aspect: top.aspect, overlay: top.overlay, cutout: top.cutout, card: top.card, lengthCm: top.lengthCm }, side };
 }
 
-// The object as race-real reads it (localStorage 'pulfrich.object'): name, score, drift, the side picture, and what the
+// The object added to the fleet (race-real/fleet.js) and chosen as your boat: name, score, drift, the side picture, and what the
 // race needs to draw it as the boat: its outline, height and length, the engine's crew layout, and both photos as
 // textures (top photo on the top face, side photo along the sides; drawn by race-real/boats3d.js).
-export const OBJECT_KEY = 'pulfrich.object';
 export function saveForRace(name, result) {
   const picture = result.side?.cutout ? toDataURL(result.side.cutout, 480, 'image/png') : '';
   const rnd = (v) => Math.round(v * 1000) / 1000;
@@ -51,10 +51,7 @@ export function saveForRace(name, result) {
       side: result.side ? toDataURL(stretchColumns(result.side.cutout), 512, 'image/jpeg') : '',
     },
   };
-  try { localStorage.setItem(OBJECT_KEY, JSON.stringify(rec)); } catch {
-    try { delete rec.hull.top; delete rec.hull.side; localStorage.setItem(OBJECT_KEY, JSON.stringify(rec)); } catch { /* blocked */ }
-  }
-  return rec;
+  return addBoat(rec);
 }
 
 function toDataURL(src, maxW, type) {

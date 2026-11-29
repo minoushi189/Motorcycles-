@@ -33,6 +33,7 @@ import { createEight, BOAT_SCALE, CREWS } from './eight.js';
 import { drawCourseLine, drawMap, drawAimLine } from './course.js';
 import { createLeaderboard } from './leaderboard.js';
 import { createBoats3D } from './boats3d.js';
+import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
@@ -74,15 +75,9 @@ const DRIFT_LINE_YAW = (20 * Math.PI) / 180;
 // e.g. DRIFT = -4: row about 34 strokes a minute (not 30) to go straight. Override with ?drift=-4 in the URL.
 const DRIFT = 0;
 const BLADE_REACH_EIGHT = 3.6;
-// A scanned object (scan/: its asymmetry score and drift, saved in this browser) sets the current unless ?drift= is
-// given. ?object=none ignores it.
-const scanned = (() => {
-  if (new URLSearchParams(location.search).get('object') === 'none') return null;
-  try {
-    const o = JSON.parse(localStorage.getItem('pulfrich.object') || 'null');
-    return o && Number.isFinite(o.drift) && Number.isFinite(o.score) ? o : null;
-  } catch { return null; }
-})();
+// Your boat (fleet.js: chosen on the main page, or the object just scanned): the Cambridge eight (asymmetry 20, a
+// current of +1) or a scanned object. Its current applies unless ?drift= is given; ?object=none races the eight.
+const scanned = new URLSearchParams(location.search).get('object') === 'none' ? EIGHT : chosenBoat();
 const drift = (() => {
   const q = new URLSearchParams(location.search).get('drift');
   const n = q === null || q.trim() === '' ? NaN : Math.round(Number(q));
@@ -92,7 +87,7 @@ const drift = (() => {
 // Cambridge's boat: an eight, or the scanned object with the engine's crew (m, before BOAT_SCALE):
 //   half: centre to bow; reach: centreline to the blade tips; clash: to the inner oars (contact with Oxford);
 //   endSeat: centre to the furthest oar along the boat.
-const scannedHull = scanned?.hull?.crew?.rowers?.length && scanned.hull.polygon?.length > 2 ? scanned.hull : null;
+const scannedHull = !scanned.eight && scanned.hull?.crew?.rowers?.length && scanned.hull.polygon?.length > 2 ? scanned.hull : null;
 const CAM_BOAT = (() => {
   if (!scannedHull) return { half: 8.8, reach: BLADE_REACH_EIGHT, clash: 2.2, endSeat: 4 };
   let pin = 0, end = 0;
@@ -539,9 +534,9 @@ const INTRO = [
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
 const objectLevel = scanned ? scanned.difficulty || (scanned.score <= 29 ? 'Easy' : scanned.score <= 64 ? 'Medium' : 'Hard') : '';
-if (scanned) INTRO.push({ text: `Your object: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
+if (scanned) INTRO.push({ text: `Your boat: ${scanned.name}, asymmetry ${scanned.score} / 100: ${objectLevel}`, color: '#ffe2a6' });
 if (scanned && scannedHull) INTRO.push({ text: `You row the ${scanned.name} itself: ${scannedHull.crew.rowers.length} rower${scannedHull.crew.rowers.length === 1 ? '' : 's'} fit on it (a ${scannedHull.lengthM.toFixed(1)} m boat).`, color: '#ffe2a6' });
-if (scanned && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: '#ffb0a0' });
+if (scanned && !scanned.eight && !scannedHull) INTRO.push({ text: 'This object was scanned with an older version: scan it again to row the object itself.', color: '#ffb0a0' });
 if (drift) INTRO.push({ text: `Current ${drift > 0 ? '+' : ''}${drift}: it pulls you ${drift < 0 ? 'towards the bank (row faster)' : 'towards Oxford (row slower)'}`, color: '#f2c98d' });
 
 function drawText(ctx, w, h, dt, stats, fwdSign) {
