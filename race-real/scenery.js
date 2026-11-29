@@ -4,7 +4,7 @@
 // carries the same depth signal), redrawn for Canvas 2D at 60 fps:
 //   - each photo face is baked once into its own canvas (kept small: drawing from one huge canvas is ~60x slower);
 //   - the reflection is the panorama flipped at half resolution, drawn in strips that wobble with the ripples;
-//   - ripples come from waternormals.jpg, baked into a light/dark tile and drawn as a perspective pattern per strip;
+//   - ripples come from waternormals.jpg, baked into a dark tile and drawn as a perspective pattern per strip;
 //   - leaves and pads are pre-rendered sprites that drift with the water at their own distance.
 // Everything that can be built ahead is built in buildScenery(); the draw functions allocate nothing.
 import { cam, Z_BANK, Z_PANO, BUOY_LINES, yAt, pxPerM, zAtY } from './camera.js';
@@ -116,7 +116,8 @@ export function buildScenery(dpr) {
   S.waterCtx.imageSmoothingQuality = 'low';
   S.ripplePattern = null;                              // made for the new layer's context on the next draw
 
-  // ---- ripple tile from the normal map: light facets towards the sky, dark ones away ----
+  // ---- ripple tile from the normal map: dark facets (those tilted away from the sky). The light facets were left
+  //      out: drawn into the half-resolution water layer they showed as blurred white smudges ----
   if (!S.ripple) {
     const n = S.rippleTilePx;
     const src = document.createElement('canvas'); src.width = n; src.height = n;
@@ -126,8 +127,7 @@ export function buildScenery(dpr) {
     for (let i = 0; i < a.length; i += 4) {
       const nx = a[i] / 127.5 - 1, ny = a[i + 1] / 127.5 - 1;
       const v = 0.55 * nx + 0.75 * ny;
-      if (v > 0) { a[i] = 230; a[i + 1] = 240; a[i + 2] = 238; a[i + 3] = Math.min(255, v * v * 520); }
-      else { a[i] = 6; a[i + 1] = 14; a[i + 2] = 14; a[i + 3] = Math.min(255, -v * 150); }
+      a[i] = 6; a[i + 1] = 14; a[i + 2] = 14; a[i + 3] = v < 0 ? Math.min(255, -v * 150) : 0;
     }
     sx.putImageData(d, 0, 0);
     S.ripple = src;
