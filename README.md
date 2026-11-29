@@ -24,19 +24,24 @@ leaderboard there: GitHub Pages only serves static files.)
 
 ## Pages
 - `pendulum/` Milestone 1 demo (works now). `race/` the game (starter works now). `reveal/` second screen (starter works now).
-- `race-real/` realistic race framed like the 30° seagull video: the eight holds still on the screen plane while
+- `race-real/` realistic race framed like the 30° seagull video, with the team's 3D eight and animated rowers
+  (`assets/models/`, drawn with the vendored three.js): the eight holds still on the screen plane while
   the photo bank, rippled water, leaves and buoys stream past at a constant speed. You row the near side (Space,
-  or the arm tracker's `stroke` messages: one stroke each); the far side rows itself at 30 a minute. Match its
-  rhythm to row straight: slower and the boat turns in towards you, faster and it turns away; the blades bump the
+  or the arm tracker's `stroke` messages: one stroke each); the far side rows itself at 30 a minute. Keep the boat
+  pointing straight along the faint dotted line on the water: row slower than the far side and the boat turns in
+  towards you, faster and it turns away; the blades bump the
   bank or the buoys at the limits and the boat slows down. Race Oxford (dark blue, further out, slightly slower than a
   clean Cambridge) from the start line to the finish 250 m away; running into Oxford shoves it aside but costs you a
   little speed. The map at the top right shows both boats.
   A drift setting (`DRIFT` in `race-real/main.js`, -10..10, or `?drift=-4` in the URL; negative pulls towards the
   bank) makes the boat wander even when you row in time, so you must row faster or slower to hold your line. The
   finish screen gives points (0-100) for how straight you held your starting line and maps the path you rowed.
-  E switches the lens eye, H shows a small HUD, `?debug` fps.
+  A live TV-style commentary (British voice, offline) calls the race from pre-written lines in
+  `race-real/commentary.json`: the start, hitting the bank or the buoys, crashing into Oxford, lead changes,
+  catching up, pulling away, halfway, the final stretch, a close finish, the result and more.
+  E switches the lens eye, H shows a small HUD (with the commentary as subtitles), `?debug` fps.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
-- `calibrate/`, `tracker/` stubs. `cox/` voice + lines. `pi/` fan notes. `shared/` maths and helpers used by everything.
+- `calibrate/`, `tracker/` stubs. `cox/` voice + lines (the other pages; race-real has its own commentary). `pi/` fan notes. `shared/` maths and helpers used by everything.
 
 ## Glasses
 Cardboard paddle with smoke-grey plastic (report cover) over ONE eyehole, 1-3 layers. Grey only; red/blue or cinema 3D glasses do not work.
