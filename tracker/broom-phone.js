@@ -9,7 +9,9 @@
 //     was captured; st = 'lost' | 'detected' | 'clipped' | 'predicted'; x, y = the tracked box centre, bw, bh its size,
 //     c = YOLO confidence, vx = horizontal velocity (px/s, + = right), all in pixels of the W x H camera frame.
 //   {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes, settings} at 1 Hz (seen = broomhead tracked).
-// No strokes yet: they come once the calibration (README) has fixed the stroke detector and the power curve.
+//   {type:'stroke', power, rateSpm, t, swing, need:0} for every stroke (tracker/broom-strokes.js: a low drive sweep,
+//     sent ~0.2 s after its catch; t = the catch on the phone's clock; power from the drive's peak speed, swing = that
+//     speed in m/s), the same message the pose camera sends, so the race rows it unchanged (in broom mode).
 //
 // Orientation: with screen auto-rotate off, a phone held sideways still films upright (portrait) frames with the scene
 // turned 90 degrees, so a horizontal sweep would run along the frame's y. Each frame is rotated by `rot` before the
@@ -20,6 +22,7 @@
 import * as ort from '../vendor/onnxruntime-web-1.30.0/ort.webgpu.bundle.min.mjs';
 import { joinRoom, ROOM_RE } from '../shared/stream.js';
 import { Box, Detection, Tracker } from './broom_track.js';
+import { createBroomStrokes } from './broom-strokes.js';
 import { DETECTOR_DIALS, DETECTOR_KEY, createSettingsStore } from './settings.js';
 
 const MODEL = './models/broomhead-320.onnx';
@@ -55,8 +58,9 @@ document.title = 'Broom camera';
 $('start').querySelector('h1').textContent = 'Broom camera';
 $('start').querySelector('p').textContent = 'Stand the phone side-on, 1.5 m from the line the broomhead moves along, '
   + 'lens at the head\'s height, so the whole sweep stays in the middle of the picture. Plug it in: the screen stays on.';
-ui.count.innerHTML = '–<small>M/S</small>';
-ui.rate.textContent = '';
+ui.count.innerHTML = '0<small>STROKES</small>';
+ui.rate.textContent = '– /min';
+const flash = $('flash'), power = $('power').firstElementChild;
 const rotBtn = $('settingsBtn');                  // the pose page's Settings button is the broom page's Rotate button
 rotBtn.textContent = 'Rotate';
 $('mode').textContent = link ? 'Broomhead samples go to the race laptop over the internet.'
@@ -71,6 +75,19 @@ if (manualRot) rot = savedRot;
 const probe = { 90: [], 270: [] };                 // best confidence per probed frame, for each candidate rotation
 let lastOut = null, busy = false, frames = 0, fps = 0, fpsT = performance.now(), inferMs = 0, seenAt = -1;
 const tracker = new Tracker({ confidence: CONF });
+let rateSpm = 0;
+const strokes = createBroomStrokes({
+  onStroke(p, info) {
+    if (info.rateSpm) rateSpm = rateSpm ? 0.5 * rateSpm + 0.5 * info.rateSpm : info.rateSpm;
+    send({ type: 'stroke', power: +p.toFixed(3), rateSpm: +rateSpm.toFixed(1), t: +info.t.toFixed(4), swing: +info.peak.toFixed(2), need: 0 });
+    ui.count.firstChild.nodeValue = String(strokes.count);
+    ui.rate.textContent = rateSpm ? `${Math.round(rateSpm)} /min` : '– /min';
+    power.style.width = `${Math.round(p * 100)}%`;
+    flash.style.transition = 'none'; flash.style.opacity = '1';
+    requestAnimationFrame(() => { flash.style.transition = ''; flash.style.opacity = '0'; });
+  },
+  onMiss(reason, info) { send({ type: 'miss', reason, swing: +info.peak.toFixed(2) }); },
+});
 
 // ---------- model ----------
 // WebAssembly; with ?ep=webgpu, WebGPU on a real GPU (a software GPU, SwiftShader, is slower than wasm, and a broken
@@ -181,6 +198,7 @@ function draw(est) {
 // ---------- which way up: probe 90 / 270 on portrait frames until the broomhead has been seen in enough frames ----------
 const PROBE_FRAMES = 12, PROBE_MIN_CONF = 0.3;
 function startProbe() {
+  strokes.reset();
   const portrait = video.videoHeight > video.videoWidth;
   probe[90].length = 0; probe[270].length = 0; probeN = 0;
   probing = portrait && !manualRot;
@@ -229,10 +247,8 @@ async function process(captureT) {
       x: b ? +b.center[0].toFixed(1) : null, y: b ? +b.center[1].toFixed(1) : null,
       bw: b ? +b.size[0].toFixed(1) : null, bh: b ? +b.size[1].toFixed(1) : null, c,
       vx: est.velocity === null ? null : +est.velocity.toFixed(1), W: lb.W, H: lb.H, rot: lb.r });
-    if (est.velocity !== null && b) {
-      const mPerPx = 0.275 / b.size[0];                 // the broomhead's width (27.5 cm) as the ruler, for the screen only
-      ui.count.firstChild.nodeValue = Math.abs(est.velocity * mPerPx).toFixed(1);
-    }
+    strokes.update({ t: captureT, st: est.state, x: b ? b.center[0] : null, y: b ? b.center[1] : null,
+      bw: b ? b.size[0] : null, vx: est.velocity });
     frames++;
   } catch (e) {
     ui.status.innerHTML = `<b class="bad">Detector error</b>: ${e.message}`;
@@ -257,7 +273,7 @@ function onFrame(now, meta) {
 
 setInterval(() => {
   const seen = seenAt >= 0 && performance.now() - seenAt < 1000;
-  send({ type: 'tracker', mode: 'broom', fps, inferMs: Math.round(inferMs), backend, seen, strokes: 0, rot, probing,
+  send({ type: 'tracker', mode: 'broom', fps, inferMs: Math.round(inferMs), backend, seen, strokes: strokes.count, rot, probing,
     settings: { values: settings.values, rev: settings.rev } });
   const s = link?.status;
   const linkText = !s ? '<b class="bad">No room</b>'
@@ -320,7 +336,7 @@ rotBtn.addEventListener('click', () => {
   manualRot = true; probing = false;
   rot = (rot + 90) % 360;
   store.set(ROT_KEY, String(rot));
-  tracker.resetMotion();
+  tracker.resetMotion(); strokes.reset();
 });
 
 $('flip').addEventListener('click', async () => {
