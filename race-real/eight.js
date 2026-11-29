@@ -174,22 +174,25 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   // Where a seat's blade meets the water (screen px, unmirrored world frame) and px per metre there: from the 3D
   // model when boats3d.js has posed it (boat.blades3d), else from the drawn boat's own oar geometry.
   let BX = 0, BY = 0, BS = 1;
+  // false: there is no rower at this seat (a scanned object with fewer seats)
   function bladeAt(seat, p) {
     const b3 = boat.blades3d;
+    if (b3 && b3[(seat.i - 1) * 3 + 2] < 0) return false;
     if (b3 && b3[(seat.i - 1) * 3 + 2] > 0) {
       const k = (seat.i - 1) * 3;
       BX = b3[k]; BY = b3[k + 1]; BS = (SC * cam.F) / b3[k + 2];
-      return;
+      return true;
     }
     oarGeometry(seat, p);
     const t = PIN_H / (PIN_H - Math.min(-0.01, OG.bh));
     P(OG.pu + (OG.bu - OG.pu) * t, OG.pv + (OG.bv - OG.pv) * t, 0);
     BX = PX; BY = PY; BS = (SC * cam.F) / PZ;
+    return true;
   }
   function catchSplash(side, n) {
     for (const seat of SEATS) {
       if (seat.side !== side) continue;
-      bladeAt(seat, 0.02);
+      if (!bladeAt(seat, 0.02)) continue;
       const s = BS; PX = BX; PY = BY;
       for (let k = 0; k < n; k++) {
         const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
@@ -202,7 +205,7 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   function releasePuddles(side) {
     for (const seat of SEATS) {
       if (seat.side !== side) continue;
-      bladeAt(seat, DRIVE - 1e-4);
+      if (!bladeAt(seat, DRIVE - 1e-4)) continue;
       const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
       puddles[o] = BX; puddles[o + 1] = BY; puddles[o + 2] = BS; puddles[o + 3] = 0; puddles[o + 4] = 1;
     }
@@ -211,7 +214,9 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const boat = {
     Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, blades3d: null,
     phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
-    reflColor: '#dfe3e2',   // the hull's colour in its reflection (main.js sets the 3D model's yellow)
+    reflColor: '#dfe3e2',   // the hull's colour in its reflection (main.js sets the 3D model's)
+    halfLen: HALF_L,        // bow to centre (m, before BOAT_SCALE): a scanned object's is its own
+    hullWater: true,        // the eight's shadow and reflection on the water (off for a scanned object)
     speedK: 1,           // 0 = still in the water (no wake or bow wave), 1 = cruising
     nearAuto: true,      // before the race: the near side rows in time with the far side
     nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
@@ -259,7 +264,7 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
       if (wakeTimer > 0.18 / Math.max(0.05, boat.speedK) && boat.speedK > 0.1) {
         wakeTimer = 0;
         for (let side = -1; side <= 1; side += 2) {
-          P(-HALF_L - 0.2, side * 0.12, 0);
+          P(-boat.halfLen - 0.2, side * 0.12, 0);
           const o = wakeNext * 6; wakeNext = (wakeNext + 1) % 30;
           wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = (SC * cam.F) / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
         }
@@ -342,7 +347,8 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
     ctx.beginPath(); ctx.moveTo(wakes[o], y); ctx.lineTo(wakes[o] - 0.6 * s, y - side * 0.015 * s); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  // shadow under the hull and a soft reflection of the white topsides
+  // shadow under the hull and a soft reflection of the white topsides (the eight only: an object's shape differs)
+  if (B.hullWater) {
   outline(waterN, 0.9, 0); outline(waterF, -0.9, 0);
   ctx.fillStyle = 'rgba(8,16,18,0.45)';
   band(ctx, waterN, waterF); ctx.fill();
@@ -353,11 +359,12 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
   ctx.globalAlpha = 0.25; ctx.fillStyle = B.reflColor;
   band(ctx, waterN, refl); ctx.fill();
   ctx.globalAlpha = 1;
+  }
   // bow wave (only when moving)
   ctx.strokeStyle = 'rgba(240,248,255,0.75)'; ctx.globalAlpha = Math.min(1, B.speedK * 1.5);
   for (let side = -1; side <= 1; side += 2) {
-    P(HALF_L, 0, 0); const x0 = PX, y0 = PY; const lw = Math.max(1, px(0.035));
-    P(HALF_L - 1.4, side * 0.4, 0);
+    P(B.halfLen, 0, 0); const x0 = PX, y0 = PY; const lw = Math.max(1, px(0.035));
+    P(B.halfLen - 1.4, side * 0.4, 0);
     ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(PX, PY + Math.sin(B.t * 8)); ctx.stroke();
   }
   ctx.globalAlpha = 1;

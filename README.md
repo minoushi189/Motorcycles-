@@ -45,7 +45,9 @@ leaderboard there: GitHub Pages only serves static files.)
   its real size (or stretched to 17 m without a card); the physics engine (`physics/`) seats as many rowers as fit and
   rows it in perfect sync together with its mirror image. How much it turns and heels gives an asymmetry score 0-100:
   Easy (0-29), Medium (30-64) or Hard (65-100). The more asymmetrical the object, the higher it scores and the harder
-  it is to control. "Race with this object" opens `race-real/` with its current, picture and difficulty. The scoring
+  it is to control. "Race with this object" opens `race-real/` with the object itself as Cambridge's boat: its
+  outline as the hull (top photo on top, side photo along the sides) with the engine's crew, so a short object has
+  fewer rowers, plus its current, picture and difficulty (`?object=none` races the eight instead). The scoring
   is `scan/analyse.js` (`analyseObject(topImage, sideImage)`), usable from any capture flow.
 - `physics/` the object-boat physics engine (plain ES modules, no DOM; `npm test`, `npm run example`). See its README.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
