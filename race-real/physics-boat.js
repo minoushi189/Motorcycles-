@@ -15,6 +15,8 @@
 //   pb.rateSpm, pb.farSpm, pb.turnResist   inputs read live (your measured rate, the far side's, the hull's grip)
 //   pb.agility                         input read live: the Responsiveness dial, 0 = a real eight .. 1 = TUNE .. 1.5
 //   pb.turnBoost                       input read live: the Angular acceleration dial, x TUNE.steerAcc
+//   pb.farStrength                     input read live: the far side's blade force multiplier (TUNE.farStrength)
+//   pb.straighten                      input read live: the Self-straightening dial, 0..1 (x TUNE.straightenK)
 //   pb.straightSpm, pb.uRef            inputs read live: the rate x power that rows straight (steering's zero) and the
 //                                      speed that counts as cruising (speedK 1); TUNE's by default, the broom's own in
 //                                      broom mode (main.js: the broom is rowed at about twice a real eight's rate)
@@ -49,7 +51,12 @@ export const TUNE = {
   latScale: 2.5 / 5.85,  // race metres per engine metre sideways (2.5 m/s across the river at 90°, at cruise)
   speedTau: 1.6,         // s: averaging of the surge for speedK
   spacePower: 0.7,       // stroke() power that means a normal stroke (engine power 1)
-  nearForce: 1.5,        // your side's blade force x this (1 = the same crew as the far side)
+  nearForce: 1.5,        // your side's blade force x this
+  farStrength: 1.5,      // the far side's blade force x this: = a normal stroke of yours (Space = power 1 x nearForce),
+                         // so both sides pull alike and rowing in time with the far side goes straight (pb.farStrength)
+  straightenK: 2,        // 1/s²: the self-straightening pull towards heading 0 at 100% (pb.straighten; the dial's 30%
+                         // straightens a 15° turn to ~2° in about 15 s of rowing in time; 100% fights the steering hard)
+  straightenC: 2,        // its damping, x sqrt(stiffness) (the hull's own yaw damping adds to it)
   minSpm: 16, maxSpm: 120,         // the broom camera's judges row at 40-110 a minute (calibration, 2026-11-29)
   paddleSpm: 20, paddlePower: 0.25,
   driftPower: 0.04,      // far-side power change per drift unit (-10..10); negative = stronger far side = towards you
@@ -58,7 +65,7 @@ export const TUNE = {
   turnAssist: 0.6,       // 1/s: cancels this much of the hull's yaw damping (bigger turns from the same uneven stroke)
   steerAcc: 0.25,        // rad/s²: yaw acceleration per 100% of your rate x power above straightSpm, at Angular acceleration 1x
   steerAway: 2,          // x the steering when you row faster than straight (away from the camera)
-  straightSpm: 23,       // your rate that goes straight (the engine's own balance is about here too)
+  straightSpm: 30,       // your rate that goes straight: the far side's (main.js sets pb.straightSpm to its live rate)
   surgeGain: 2.5,        // x the engine's gain in forward speed while below boostBelow x uRef (fading in over the
   boostBelow: 0.85,      // last quarter of uRef): gets up to speed sooner after the start or a bump, cruise untouched
   restitution: 0.6,     // collisions with the bank / buoys: how much of the speed INTO the limit comes back out
@@ -126,10 +133,12 @@ export function createPhysicsBoat() {
     agility: 1,                                             // the Responsiveness dial: 0 = a real eight, 1 = TUNE's gains
     turnBoost: 1,                                           // the Angular acceleration dial: x TUNE.steerAcc
     straightSpm: TUNE.straightSpm,                          // rate x power (strokes/min, power 1 = normal) that rows straight
+    farStrength: TUNE.farStrength,                          // the far side's blade force multiplier
+    straighten: 0,                                          // the Self-straightening dial, 0..1 (x TUNE.straightenK)
     uRef: TUNE.uRef,                                        // m/s that counts as cruising (speedK 1)
     reset(drift = 0) {
       farPower = 1 - drift * TUNE.driftPower;
-      sim = new Simulation({ ...CONFIG, mesh, hydro: { clarkeScale: out.turnResist }, stroke: { ai_rate: out.farSpm, ai_power: farPower } });
+      sim = new Simulation({ ...CONFIG, mesh, hydro: { clarkeScale: out.turnResist }, stroke: { ai_rate: out.farSpm, ai_power: farPower * out.farStrength } });
       sim.user.external = true;
       sim.ai.phase = 0;
       lat0 = sim.xc[1]; acc = 0;
@@ -151,19 +160,22 @@ export function createPhysicsBoat() {
       if (paddling) {
         sim.user.hold = false; sim.user.rate = TUNE.paddleSpm; sim.user.power = TUNE.paddlePower;
         sim.ai.rate = TUNE.paddleSpm; sim.ai.power = TUNE.paddlePower;
-      } else { sim.ai.rate = out.farSpm; sim.ai.power = farPower; }
+      } else { sim.ai.rate = out.farSpm; sim.ai.power = farPower * out.farStrength; }
       const D = driveFrac(rateSpm);
       // agility gains for this frame, scaled by the Responsiveness dial (0 = none, 1 = TUNE's values)
       const ag = Math.max(0, out.agility);
       const yawGain = 1 + (TUNE.yawGain - 1) * ag, turnAssist = TUNE.turnAssist * ag, surgeGain = 1 + (TUNE.surgeGain - 1) * ag;
       // steering by your strokes (the Angular acceleration dial): a yaw acceleration in proportion to how far your
-      // stroke rate x power is above (turn away from the camera) or below (towards) TUNE.straightSpm. Your rate is the
+      // stroke rate x power is above (turn away from the camera) or below (towards) pb.straightSpm. Your rate is the
       // race's measured one, which changes at every stroke and falls while a stroke is overdue, so one extra, late or
       // missed stroke turns the boat at once, with no swing within each stroke. The engine's crew is power-limited
       // (above ~23/min more strokes hardly add push), so without this rowing faster barely turns the boat away.
       // The current (drift) moves the balance as it moves the far side's power.
       // Turning away gets TUNE.steerAway x as much: rowing slower already turns the engine's boat towards you.
       const rel = (out.rateSpm * power) / (out.straightSpm * farPower) - 1;
+      // self-straightening (the dial): a spring pulling the heading back to 0 (level on the screen, along the course)
+      // with critical damping, so a turned boat swings back without overshooting and keeps no leftover angle
+      const kS = paddling ? 0 : TUNE.straightenK * Math.max(0, out.straighten), cS = TUNE.straightenC * Math.sqrt(kS);
       const steer = paddling ? 0 : TUNE.steerAcc * Math.max(0, out.turnBoost) * (rel > 0 ? TUNE.steerAway * rel : rel);
       acc += Math.min(dt, 0.1);
       while (acc >= sim.dt) {
@@ -192,7 +204,7 @@ export function createPhysicsBoat() {
         // yaw trim (rigging), and the cox's rudder beyond the heading limit: a spring-damper on the yaw rate
         const lim = (TUNE.maxYawDeg * Math.PI) / 180;
         const over = psi > lim ? psi - lim : psi < -lim ? psi + lim : 0;
-        const rudder = (over ? -TUNE.rudderK * over - TUNE.rudderC * sim.qd[0] : 0) + turnAssist * sim.qd[0];
+        const rudder = (over ? -TUNE.rudderK * over - TUNE.rudderC * sim.qd[0] : 0) + turnAssist * sim.qd[0] - kS * psi - cS * sim.qd[0];
         const steerNow = over * steer > 0 ? 0 : steer;      // the cox holds the limit: steering can't push past it
         sim.qd[0] = q0 + yawGain * (sim.qd[0] - q0 + TUNE.yawTrim * sim.dt) + (rudder + steerNow) * sim.dt;
         sim.updateOmega();

@@ -46,7 +46,7 @@ import { BROOM, broomStraightSpm } from '../tracker/broom-calibration.js';
 import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
-const COURSE_M = 187.5;            // start line to finish line (course metres; 75% of the first 250)
+const COURSE_M = 131.25;           // start line to finish line (course metres; 70% of 187.5, itself 75% of the first 250)
 const CAM_V = 4.5;                 // Cambridge's cruising speed (m/s): ~56 s clean
 const OX_V = 4.0 * 0.7;            // Oxford's (m/s): 30% below its old 4.0, before pacing
 // Oxford's pacing: its speed x (1 - OX_PACE tanh(lead / OX_PACE_M)), lead = metres Oxford is ahead of Cambridge:
@@ -78,7 +78,11 @@ function applyBoatSettings() {
   pb.farSpm = farRate() * 60;
   pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100;
   pb.turnBoost = settings.game.turnBoost * (broom ? BROOM.steerScale : 1);
-  pb.straightSpm = broom ? broomStraightSpm(pb.farSpm) : PB_TUNE.straightSpm;
+  // both sides pull alike: the far side's strength matches a normal stroke of yours (Space, or a phone stroke of
+  // power 0.7: 1 x nearForce; a median broom stroke is already about the far side's 1), and in-time rows straight
+  pb.farStrength = broom ? 1 : PB_TUNE.farStrength;
+  pb.straightSpm = broom ? broomStraightSpm(pb.farSpm) : pb.farSpm;
+  pb.straighten = settings.game.straighten / 100;
   pb.uRef = broom ? BROOM.uRef : PB_TUNE.uRef;
 }
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
@@ -154,7 +158,7 @@ const commentary = createCommentary({ onLine: (line) => { st.subtitle = line; st
 // Settings (S): the phone camera's stroke detection (sent to the phone) and how strokes row the boat. Closing it
 // before the start forgets the test strokes' rate, so the race starts clean.
 // your measured rate starts at the rate that rows straight (physics-boat.js steers by it), not the far side's
-const startRate = () => (broomMode() ? settings.game.broomFarRate : PB_TUNE.straightSpm) / 60;
+const startRate = () => (broomMode() ? settings.game.broomFarRate : settings.game.farRate) / 60;   // the rate that rows straight
 const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(startRate()); } });
 const strokes = createStrokes(onStroke, startRate(), {
   rateKeep: () => (broomMode() ? BROOM.rateKeep : settings.game.rateSmoothing / 100),

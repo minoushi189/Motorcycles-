@@ -1,6 +1,6 @@
 // Pause for race-real/: a small icon button (top left, only while racing: no text on the scene during the race) or P
-// pauses; the race freezes (main.js runs its frame with dt = 0) and a panel shows the Angular acceleration and
-// Responsiveness sliders (the same saved dials as the S panel's, settings.js). Resume with its button, P or Esc;
+// pauses; the race freezes (main.js runs its frame with dt = 0) and a panel shows the Angular acceleration,
+// Responsiveness and Self-straightening sliders (the same saved dials as the S panel's, settings.js). Resume with its button, P or Esc;
 // Space stays a stroke, so it never resumes (a stroke while paused is ignored). The commentator's voice pauses too.
 //
 //   const pause = createPause({ settings, onResume });
@@ -45,7 +45,7 @@ export function createPause({ settings, onPause = () => {}, onResume = () => {} 
     <div id="rp-dials"></div>
     <div class="row"><button type="button" data-resume>Resume (P)</button></div></div>`;
   document.body.append(veil);
-  const dials = settings.mountDials(veil.querySelector('#rp-dials'), ['turnBoost', 'responsiveness']);
+  const dials = settings.mountDials(veil.querySelector('#rp-dials'), ['turnBoost', 'responsiveness', 'straighten']);
   veil.querySelector('[data-resume]').addEventListener('click', () => set(false));
 
   function set(on) {

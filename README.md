@@ -55,8 +55,8 @@ to test: each stroke flashes with its size against what's needed, without starti
   past the middle the hands must come), **Fastest rate** (stops double counts), **Smoothing**, **Body confidence**
   (lower in poor light). The phone's Settings also shows a live meter of the hands against the two thresholds. Both
   sides keep the same values: the last change wins, and the phone picks them up when it connects.
-- Rowing in the game: **Far side rate** (your rowers pull 50% harder, so straight is well below it: about 23 against 30), **Turn resistance** (how hard the water holds the
-  hull on its heading: lower turns more), **Rate smoothing**, and **Phone camera strokes** on/off.
+- Rowing in the game: **Far side rate** (it pulls as hard as your rowers: row in time with it to go straight), **Turn resistance** (how hard the water holds the
+  hull on its heading: lower turns more), **Self-straightening** (how strongly the boat levels back out to point down the course), **Rate smoothing**, and **Phone camera strokes** on/off.
 
 The phone runs the tracker from GitHub Pages, so changes to `tracker/` reach it only once they are on the live site.
 
