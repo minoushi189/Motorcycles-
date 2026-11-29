@@ -1,10 +1,10 @@
-// Single rowing strokes for race-real/: Space = one stroke, and the arm tracker's {type:'stroke'} messages
-// (tracker/ → BroadcastChannel 'pulfrich') do the same, so the game works unchanged once the webcam is set up.
-// shared/input.js only gives a smoothed speed; here every stroke matters (it moves the near-side oars), so the
-// events are taken directly from the same two sources.
+// Single rowing strokes for race-real/: Space = one stroke, and the phone camera's strokes do the same (tracker/ on
+// the phone → shared/stream.js, Supabase Realtime → here; this browser's room is the one tracker/pair.html shows).
+// shared/input.js only gives a smoothed speed; here every stroke matters (it moves the near-side oars), so each
+// stroke is an event.
 //
 // Also measures YOUR stroke rate (strokes/s), which steers the boat against the far side's steady rhythm.
-import { subscribe } from '../shared/channel.js';
+import { joinRoom, getRoom } from '../shared/stream.js';
 
 const RATE_MIN = 0.2, RATE_MAX = 1.2;
 
@@ -25,7 +25,15 @@ export function createStrokes(onStroke, initialRate) {
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' && !e.repeat) { e.preventDefault(); stroke(0.7); }
   });
-  subscribe((m) => { if (m.type === 'stroke') stroke(m.power ?? 0.7); });
+  // the phone camera: strokes, and its 1 Hz heartbeat {fps, seen, strokes} for the start card
+  let tracker = null, trackerAt = -1;
+  joinRoom(getRoom(), {
+    role: 'race',
+    onMessage(m) {
+      if (m.type === 'stroke') stroke(Math.max(0, Math.min(1, +m.power || 0.7)));
+      else if (m.type === 'tracker') { tracker = m; trackerAt = performance.now(); }
+    },
+  });
 
   return {
     // Rate as seen right now: if the next stroke is overdue, the rate is already falling.
@@ -35,6 +43,8 @@ export function createStrokes(onStroke, initialRate) {
       return since > 1 / rate ? Math.max(0, 1 / since) : rate;
     },
     get count() { return count; },
+    // 'seen' / 'not-seen' while the phone camera is connected, '' otherwise
+    get phone() { return trackerAt >= 0 && performance.now() - trackerAt < 3000 ? (tracker.seen ? 'seen' : 'not-seen') : ''; },
     reset(r) { rate = r; last = -1; count = 0; },
   };
 }

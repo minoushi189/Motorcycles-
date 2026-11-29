@@ -1,7 +1,12 @@
-// After the race: take a photo (optional), type a name, save to the leaderboard, see the board.
-// Saving needs the small local server (python3 race-real/server.py), which writes leaderboard/leaderboard.csv
-// (name, score, photo path) and leaderboard/photos/*.jpg on this computer; both are git-ignored.
+// After the race: type a name, save to the leaderboard, see the board.
+// Two boards:
+//  - online (race-real/online-board.js, Supabase), shared by everyone, when shared/supabase-config.js is filled
+//    in: names + scores only, so there's no photo step.
+//  - laptop (race-real/server.py): leaderboard/leaderboard.csv + leaderboard/photos/*.jpg on this computer, both
+//    git-ignored, with an optional webcam photo. Used when the online board isn't set up, or as the fallback when it
+//    can't be reached (no internet at the venue), so the demo never loses a score.
 // This is plain DOM over the canvas, only open between races, so nothing here touches the frame loop.
+import { onlineBoard } from './online-board.js';
 
 const API = '../api/leaderboard';
 const SHOW_TOP = 10;
@@ -84,7 +89,8 @@ export function createLeaderboard({ onRowAgain }) {
     const card = el('div', 'lb-card');
     card.appendChild(el('h2', null, 'Join the leaderboard'));
     const sub = el('p', 'lb-sub');
-    sub.append('You scored ', el('b', null, `${result.points} points`), '. A photo is optional.');
+    sub.append('You scored ', el('b', null, `${result.points} points`),
+      onlineBoard ? '. Your name goes on the public online leaderboard.' : '. A photo is optional.');
     card.appendChild(sub);
 
     const cam = el('div', 'lb-cam');
@@ -94,7 +100,7 @@ export function createLeaderboard({ onRowAgain }) {
     const none = el('button', null, 'No photo');
     col.append(take, none);
     cam.append(frame, col);
-    card.appendChild(cam);
+    if (!onlineBoard) card.appendChild(cam);             // photos only go on the laptop board
 
     const label = el('label', null, 'Your name');
     const input = el('input'); input.maxLength = 30; input.placeholder = 'Name'; input.autocomplete = 'off';
@@ -148,34 +154,62 @@ export function createLeaderboard({ onRowAgain }) {
     input.onkeydown = (e) => { if (e.key === 'Enter' && !save.disabled) save.click(); };
     save.onclick = async () => {
       save.disabled = true; err.hidden = true;
+      save.textContent = 'Saving…';
+      const name = input.value.trim().replace(/[\x00-\x1f\x7f]/g, '').slice(0, 30);
+      let onlineError = null;
+      if (onlineBoard) {
+        try {
+          const view = await onlineBoard.add(name, result.points, SHOW_TOP);
+          stopCamera();
+          showBoard({ ...view, where: 'online' });
+          return;
+        } catch (e) {
+          onlineError = e.message;                     // no internet, or the project is paused: try the laptop
+        }
+      }
       try {
         const r = await fetch(API, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: input.value.trim(), score: result.points, photo }),
+          body: JSON.stringify({ name, score: result.points, photo }),
         });
         const data = await r.json().catch(() => ({}));
         if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
         stopCamera();
-        showBoard(data.rows, data.index);
+        showBoard({ ...localView(data.rows, data.index), where: onlineError ? 'laptop-fallback' : 'laptop' });
       } catch (e) {
-        err.textContent = 'Could not save to the leaderboard.\nStart the game with:  python3 race-real/server.py\n(' + e.message + ')';
-        err.hidden = false; save.disabled = false;
+        err.textContent = onlineError
+          ? `Could not reach the online leaderboard (${onlineError}). Check the internet connection and try again.`
+          : 'Could not save to the leaderboard.\nStart the game with:  python3 race-real/server.py\n(' + e.message + ')';
+        err.hidden = false; save.disabled = false; save.textContent = 'Save';
       }
     };
-    startCamera();
+    if (!onlineBoard) startCamera();
+  }
+
+  // The laptop board's reply (every entry, in file order) as the same view the online board gives.
+  function localView(entries, myIndex) {
+    const order = entries.map((r, i) => ({ ...r, i })).sort((a, b) => b.score - a.score || a.i - b.i);
+    const myRank = order.findIndex((r) => r.i === myIndex) + 1;
+    const rows = order.slice(0, SHOW_TOP).map((r, k) => ({ rank: k + 1, name: r.name, score: r.score, photo: r.photo, me: r.i === myIndex }));
+    if (myRank > SHOW_TOP) {
+      const r = order[myRank - 1];
+      rows.push({ gap: true }, { rank: myRank, name: r.name, score: r.score, photo: r.photo, me: true });
+    }
+    return { rows, total: order.length, myRank };
   }
 
   // ---------- step 2: the board ----------
-  function showBoard(rows, myIndex) {
-    const order = rows.map((r, i) => ({ ...r, i })).sort((a, b) => b.score - a.score || a.i - b.i);
-    const myRank = order.findIndex((r) => r.i === myIndex);
+  // view: { rows: [{rank, name, score, photo?, me} | {gap}], total, myRank, where: 'online' | 'laptop' | 'laptop-fallback' }
+  function showBoard({ rows, total, myRank, where }) {
     const card = el('div', 'lb-card');
-    card.appendChild(el('h2', null, 'Leaderboard'));
-    card.appendChild(el('p', 'lb-sub', myRank >= 0 ? `You are number ${myRank + 1} of ${order.length}.` : `${order.length} rowers so far.`));
+    card.appendChild(el('h2', null, where === 'online' ? 'Online leaderboard' : 'Leaderboard'));
+    card.appendChild(el('p', 'lb-sub', myRank > 0 ? `You are number ${myRank} of ${total}.` : `${total} rowers so far.`));
+    if (where === 'laptop-fallback') card.appendChild(el('p', 'lb-err', 'No internet: saved on this laptop\'s board instead.'));
     const list = el('ol', 'lb-list');
-    const add = (r, rank) => {
-      const li = el('li', r.i === myIndex ? 'me' : null);
-      li.appendChild(el('span', 'lb-rank', String(rank + 1)));
+    const add = (r) => {
+      if (r.gap) { list.appendChild(el('li', 'lb-gap', '…')); return; }
+      const li = el('li', r.me ? 'me' : null);
+      li.appendChild(el('span', 'lb-rank', String(r.rank)));
       if (r.photo) {
         const img = el('img', 'lb-face'); img.src = '../' + r.photo; img.alt = '';
         li.appendChild(img);
@@ -186,8 +220,7 @@ export function createLeaderboard({ onRowAgain }) {
       li.appendChild(el('span', 'lb-pts', String(r.score)));
       list.appendChild(li);
     };
-    order.slice(0, SHOW_TOP).forEach((r, k) => add(r, k));
-    if (myRank >= SHOW_TOP) { list.appendChild(el('li', 'lb-gap', '…')); add(order[myRank], myRank); }
+    rows.forEach(add);
     card.appendChild(list);
     const row = el('div', 'lb-row');
     const again = el('button', 'lb-main', 'Row again');
