@@ -39,3 +39,5 @@ Every open-source library, model and image used (CamHack rule).
   Source: TODO (who made it, licence).
 - Main menu background (assets/menu/race.jpg): a frame rendered by race-real/ (the Park2 photo above, and the team's
   3D boats).
+- Varsity masthead lettering (assets/brand/varsity.png): Varsity's own logo, used with Varsity's permission; the
+  letters were cut out of the logo (background removed, recoloured ink) for the main page and the race's cards.

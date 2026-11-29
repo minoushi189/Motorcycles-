@@ -29,28 +29,33 @@ const GAME_KEY = 'pulfrich-race-rowing';
 
 const CSS = `
 #rs-panel{position:fixed;right:16px;top:16px;z-index:6;width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 32px);
-  overflow:auto;box-sizing:border-box;padding:16px 18px;border-radius:14px;background:rgba(11,20,24,0.95);color:#e8ece6;
-  font:14px/1.4 system-ui,sans-serif;border:1px solid #2c3a40;box-shadow:0 8px 30px rgba(0,0,0,0.45)}
+  overflow:auto;box-sizing:border-box;padding:14px 18px 18px;background:#f5f1e6;color:#141414;
+  font:14px/1.45 Georgia,"Times New Roman",serif;box-shadow:6px 7px 0 rgba(0,0,0,0.3)}
 #rs-panel[hidden],#rs-btn[hidden]{display:none}
-#rs-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
-#rs-panel h2{margin:0;font-size:20px}
-#rs-panel h3{margin:16px 0 4px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9fb0a8}
-#rs-panel p{margin:4px 0;color:#c9ccc4}
-#rs-panel .note{font-size:12px;color:#9fb0a8}
-#rs-panel .bad{color:#f2a08d}
-#rs-panel .ok{color:#9fe0b4}
-#rs-panel button{font:600 13px system-ui,sans-serif;color:#e8ece6;background:#1e2a33;border:1px solid #2c3a40;border-radius:8px;padding:6px 12px;cursor:pointer}
-#rs-panel a{color:#9fd0e0;margin-left:10px;font-size:13px}
+#rs-panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;padding-bottom:6px;border-bottom:3px double #141414}
+#rs-panel h2{margin:0;font:900 26px Georgia,"Times New Roman",serif}
+#rs-panel h3{margin:18px 0 6px;padding-bottom:3px;border-bottom:1px solid #141414;font:700 11px "Helvetica Neue",Arial,sans-serif;
+  letter-spacing:.14em;text-transform:uppercase;color:#141414}
+#rs-panel p{margin:4px 0;color:#141414}
+#rs-panel .note{font-size:12.5px;font-style:italic;color:#5f5a50}
+#rs-panel .bad{color:#a3271c}
+#rs-panel .ok{color:#2e7d4f}
+#rs-panel button{font:700 11px "Helvetica Neue",Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#141414;
+  background:#f5f1e6;border:2px solid #141414;padding:6px 12px;cursor:pointer}
+#rs-panel button:hover{background:#141414;color:#f5f1e6}
+#rs-panel a{color:#141414;margin-left:10px;font-size:13px}
 #rs-feed{display:flex;align-items:center;gap:8px;margin:6px 0;min-height:22px}
-#rs-dot{flex:none;width:14px;height:14px;border-radius:50%;background:#f28dbd;opacity:0;transition:opacity .45s}
+#rs-dot{flex:none;width:14px;height:14px;border-radius:50%;background:#b8336f;opacity:0;transition:opacity .45s}
 :is(#rs-panel,.rs-dials) .dial{display:block;margin:10px 0}
 :is(#rs-panel,.rs-dials) .dial-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-:is(#rs-panel,.rs-dials) .dial-top b{flex:1;font-weight:600}
-:is(#rs-panel,.rs-dials) .dial-top output{color:#9fe0b4;font-variant-numeric:tabular-nums}
-:is(#rs-panel,.rs-dials) .dial input[type=range]{width:100%;margin:4px 0 0}
-:is(#rs-panel,.rs-dials) .dial-help{display:block;color:#9fb0a8;font-size:12px;line-height:1.35}
-#rs-btn{position:fixed;left:16px;top:66px;z-index:5;padding:9px 16px;border-radius:999px;font:600 15px system-ui,sans-serif;
-  color:#0f2a3a;background:rgba(214,236,250,0.92);border:1px solid #8fc4e6;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.3)}
+:is(#rs-panel,.rs-dials) .dial-top b{flex:1;font-weight:700}
+:is(#rs-panel,.rs-dials) .dial-top output{font:700 13px "Helvetica Neue",Arial,sans-serif;color:#141414;font-variant-numeric:tabular-nums}
+:is(#rs-panel,.rs-dials) .dial input[type=range]{width:100%;margin:4px 0 0;accent-color:#141414}
+:is(#rs-panel,.rs-dials) .dial-help{display:block;color:#5f5a50;font-size:12px;font-style:italic;line-height:1.35}
+#rs-btn{position:fixed;left:16px;top:66px;z-index:5;padding:9px 16px;font:700 13px "Helvetica Neue",Arial,sans-serif;
+  letter-spacing:.1em;text-transform:uppercase;color:#141414;background:#f5f1e6;border:2px solid #141414;cursor:pointer;
+  box-shadow:4px 5px 0 rgba(0,0,0,0.28)}
+#rs-btn:hover{background:#fffdf6}
 `;
 
 export function createSettingsPanel({ onClose = () => {} } = {}) {

@@ -7,8 +7,10 @@ objects sit at the screen plane. How to run: README.md.
 
 ## The game (race-real/)
 - A coxed eight (Cambridge: white hull, light-blue accents, pink near-side rowers = yours) holds still at the screen
-  plane while the photo bank, water, leaves, lily pads and buoys stream past behind it at a constant speed (far
-  waterline at CRUISE_DEPTH, through shared/depth.js).
+  plane while the photo bank, water (ripples and short wave crests that swell and fade in place), leaves, lily pads
+  and buoys stream past behind it at a constant speed (far waterline at CRUISE_DEPTH, through shared/depth.js).
+  Every boat leaves a wake (eight.js): V-shaped crests from the bow (Kelvin angle) and a foamy trail behind the stern,
+  laid on the water every 0.4 m the boat runs and drifting with it, so a turning boat leaves a curved wake.
 - Boats: the team's 3D models (assets/models/eight.glb, rower.glb) drawn by boats3d.js with three.js in a see-through
   WebGL layer between the 2D river and a 2D foreground layer, using the 2D camera's exact projection. Rowers play the
   model's Stroke clip at each side's stroke phase, oars follow the hands and feather, hulls wobble a little. Without
@@ -26,7 +28,7 @@ objects sit at the screen plane. How to run: README.md.
   bump the near bank or the buoy line at the limits: a rigid-body impact at the touching point (bow, stern or end
   blade) bounces the hull off with 60% of its speed into the limit and swings it away; friction takes forward speed
   in proportion to the hit; a little drag while scraping. A DRIFT current (?drift=) makes the far side row a little harder or softer.
-- Race Oxford (dark blue, further out) over 250 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
+- Race Oxford (dark blue, further out) over 187.5 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
   itself on you (eased): down to 65% when well ahead, up to 135% when well behind, still slower than a clean
   Cambridge (4.5 m/s). Touching Oxford (hulls and inner oars only) shoves it aside and slows you a little; the first
   touch is a crash (crash.js): a synthesized crunch (Web Audio, after the first key press or click), a starburst,
@@ -46,8 +48,8 @@ objects sit at the screen plane. How to run: README.md.
   events (start, bank/buoy hits, crashing into Oxford, lead changes, catching up, halfway, final stretch, close
   finish, result...). One line at a time: priorities, per-event cool-downs, waits for the voice to go quiet. H shows
   the line being spoken as a subtitle.
-- Files: main.js (race loop), physics-boat.js (the physics engine as Cambridge's boat), camera.js (projection, distances), scenery.js (photo bank, water, buoys, floaters),
-  eight.js (boat state, stroke phases, drawn fallback), boats3d.js (3D boats), gull.js, course.js (start/finish
+- Files: main.js (race loop), physics-boat.js (the physics engine as Cambridge's boat), camera.js (projection, distances), scenery.js (photo bank, water, waves, buoys, floaters),
+  eight.js (boat state, stroke phases, wake, drawn fallback), boats3d.js (3D boats), gull.js, course.js (start/finish
   lines, your line, map), strokes.js (Space + phone-camera strokes, stroke rate, the phone's status for the start
   card), pause.js (P or the icon button top left while racing: freezes the race (dt = 0) and shows the Angular acceleration and Responsiveness sliders), settings.js (S: settings panel with the phone's detector dials and the game's rowing dials, Angular acceleration = pb.turnBoost (steering by your stroke rate x power against 23/min, TUNE.steerAcc; the measured rate starts at 23) and Responsiveness = pb.agility among them; test strokes
   while open before the start), crash.js (crash sound and effects), fleet.js (the boats you can race), objects.js

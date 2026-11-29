@@ -79,6 +79,19 @@ const PEOPLE_BOW = [...SEATS].sort((a, b) => b.u - a.u);
 const PORT_STERN = [...PORT_BOW].reverse(), STBD_STERN = [...STBD_BOW].reverse(), PEOPLE_STERN = [...PEOPLE_BOW].reverse();
 const WAIT = 0.93;                 // near side waits here between strokes: end of the recovery, blades just clear
 const NEAR_MIN_SPEED = 0.55;       // strokes/s the near side moves at, at least (a drive never looks sluggish)
+// Wake: a row is laid on the water every WAKE_STEP m the boat runs through it (bow and stern points, the boat's
+// sideways axis then, and how hard it was going). Each row stays where it was put in the water and drifts with it,
+// so the wake has the water's depth; its crests spread sideways as the boat runs on (Kelvin angle 19.5°: tan = 0.35),
+// and a turning boat leaves a curved wake.
+const WAKE_N = 56, WAKE_STEP = 0.4, WAKE_F = 12, WAKE_T = 10, WAKE_CHUNK = 8;
+const WAKE_RUN = WAKE_N * WAKE_STEP;          // m: a row has faded out by the time it is overwritten
+// the lines of the wake: [spread (tan of the angle off the track), from the bow (1) or stern (0), trough (1) or crest
+// (0), alpha, line width (m)]
+const WAKE_LINES = [
+  [0.35, 1, 1, 0.5, 0.06], [0.35, 1, 0, 0.85, 0.04],    // the two arms of the V, each a dark trough under a crest
+  [0.26, 1, 0, 0.5, 0.035], [0.18, 1, 0, 0.32, 0.03],    // fainter crests inside the V
+  [0.09, 0, 0, 0.45, 0.035],                                // the edges of the stern's trail
+];
 const phaseOf = (seat) => (seat.side > 0 ? B.phaseNear : B.phaseFar);
 
 // ---------- projection ----------
@@ -167,9 +180,11 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const midN = new Float32Array(N_HULL * 2), waterN = new Float32Array(N_HULL * 2), waterF = new Float32Array(N_HULL * 2);
   const refl = new Float32Array(N_HULL * 2);
   const puddles = new Float32Array(48 * 5); let pudNext = 0;    // x, y, s, age, alive
-  const wakes = new Float32Array(30 * 6); let wakeNext = 0;     // x, y, s, age, side, alive
+  // per wake row: bow X, Z, stern X, Z, sideways axis (X, Z), the boat's run and the water's drift when laid,
+  // strength, foam jitter, age, alive
+  const wake = new Float32Array(WAKE_N * WAKE_F); let wakeNext = 0;
   const drops = new Float32Array(96 * 6); let dropNext = 0;     // x, y, vx, vy, age, alive
-  let wakeTimer = 0;
+  let wakeRun = 0, wakeDrift = 0, wakeAt = 0, wakePrevX = X;   // m through the water / of water past the camera
 
   // Where a seat's blade meets the water (screen px, unmirrored world frame) and px per metre there: from the 3D
   // model when boats3d.js has posed it (boat.blades3d), else from the drawn boat's own oar geometry.
@@ -212,8 +227,8 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   }
 
   const boat = {
-    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, blades3d: null,
-    phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
+    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, tagBX: 0, tagBY: 0, blades3d: null,
+    phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0, wakeRun: 0, wakeDrift: 0,
     reflColor: '#dfe3e2',   // the hull's colour in its reflection (main.js sets the 3D model's)
     halfLen: HALF_L,        // bow to centre (m, before BOAT_SCALE): a scanned object's is its own
     hullWater: true,        // the eight's shadow and reflection on the water (off for a scanned object)
@@ -264,21 +279,28 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
         drops[o] += (drops[o + 2] - vWaterPx) * dt; drops[o + 1] += drops[o + 3] * dt; drops[o + 3] += 9.8 * s0 * dt;
         if (drops[o + 4] > 0.45) drops[o + 5] = 0;
       }
-      wakeTimer += dt;
-      if (wakeTimer > 0.18 / Math.max(0.05, boat.speedK) && boat.speedK > 0.1) {
-        wakeTimer = 0;
-        for (let side = -1; side <= 1; side += 2) {
-          P(-boat.halfLen - 0.2, side * 0.12, 0);
-          const o = wakeNext * 6; wakeNext = (wakeNext + 1) % 30;
-          wakes[o] = PX; wakes[o + 1] = PY; wakes[o + 2] = (SC * cam.F) / PZ; wakes[o + 3] = 0; wakes[o + 4] = side; wakes[o + 5] = 1;
-        }
+      // wake: the water drifts back at vWaterPx; the boat runs through it at that plus its own speed on the screen
+      const dW = (vWaterPx * boat.Z * dt) / cam.F;
+      let dS = dW + (boat.X - wakePrevX);
+      wakePrevX = boat.X;
+      if (dS < 0) dS = 0; else if (dS > 3) dS = dW;   // the boat was moved, not rowed
+      wakeDrift += dW; wakeRun += dS;
+      if (wakeRun >= wakeAt) {
+        wakeAt = wakeRun + WAKE_STEP;
+        const o = wakeNext * WAKE_F; wakeNext = (wakeNext + 1) % WAKE_N;
+        const hl = SC * boat.halfLen;
+        wake[o] = boat.X + hl * AX0; wake[o + 1] = boat.Z + hl * AX1;
+        wake[o + 2] = boat.X - hl * AX0; wake[o + 3] = boat.Z - hl * AX1;
+        wake[o + 4] = SB0; wake[o + 5] = SB1; wake[o + 6] = wakeRun; wake[o + 7] = wakeDrift;
+        wake[o + 8] = Math.min(1, boat.speedK); wake[o + 9] = Math.random() * 2 - 1; wake[o + 10] = 0;
+        wake[o + 11] = boat.speedK > 0.05 ? 1 : 0;
       }
-      for (let o = 0; o < wakes.length; o += 6) {
-        if (!wakes[o + 5]) continue;
-        wakes[o + 3] += dt;
-        wakes[o] -= vWaterPx * (wakes[o + 2] / s0) * dt;
-        if (wakes[o + 3] > 2.6) wakes[o + 5] = 0;
+      for (let o = 0; o < wake.length; o += WAKE_F) {
+        if (!wake[o + 11]) continue;
+        wake[o + 10] += dt;
+        if (wake[o + 10] > WAKE_T) wake[o + 11] = 0;
       }
+      boat.wakeRun = wakeRun; boat.wakeDrift = wakeDrift;
     },
     // Everything: water effects, the drawn boat, splashes (used when the 3D models are not available).
     draw(ctx) {
@@ -289,8 +311,10 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
     // On the water, under the boat: its shadow and reflection, wake, bow wave, puddles left by the blades.
     drawWater(ctx) {
       B = boat; setAxes(boat.yaw);
-      drawWater(ctx, puddles, wakes, refl, waterN, waterF);
-      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
+      drawWake(ctx, wake, wakeNext);
+      drawWater(ctx, puddles, refl, waterN, waterF);
+      P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tags
+      P(tagU, 3.9, 0); boat.tagBX = PX; boat.tagBY = PY;     // on the water just past the near blades (below the boat)
     },
     // Splash droplets, in front of everything.
     drawDrops(ctx) {
@@ -329,7 +353,85 @@ function polyline(ctx, a, i0, i1) {
   for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(a[2 * i], a[2 * i + 1]);
 }
 
-function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
+// Where wake row o's line (spread k, side ±1, from the bow or stern) is now: WX, WY (px) and WZ (m away).
+let WX = 0, WY = 0, WZ = 1;
+function wakePoint(wake, o, k, side, bow) {
+  const run = B.wakeRun - wake[o + 6], d = B.wakeDrift - wake[o + 7], j = bow ? 0 : 2;
+  const X = wake[o + j] - d + side * k * run * wake[o + 4];
+  WZ = Math.max(0.5, wake[o + j + 1] + side * k * run * wake[o + 5]);
+  WX = B.cx + (cam.F * X) / WZ; WY = cam.HOR + (cam.F * cam.CAM_H) / WZ;
+}
+// How strong row o is now: faded with its distance behind the boat, and with time once the boat has stopped.
+function wakeAlpha(wake, o) {
+  if (!wake[o + 11]) return 0;
+  const f = 1 - (B.wakeRun - wake[o + 6]) / WAKE_RUN, g = 1 - wake[o + 10] / WAKE_T;
+  return f > 0 && g > 0 ? wake[o + 8] * f * Math.min(1, g * 3) : 0;
+}
+// The wake: V-shaped crests from the bow, a widening trail of churned, foamy water behind the stern. Drawn in short
+// runs of rows, each with one alpha and line width (no gradients, nothing allocated).
+function drawWake(ctx, wake, next) {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the stern's trail: a pale ribbon between its two edges, and foam patches in it
+  ctx.fillStyle = '#dce9ec';
+  for (let c = 0; c < WAKE_N - 1; c += WAKE_CHUNK) {
+    const a = wakeAlpha(wake, (((next - 1 - c - (WAKE_CHUNK >> 1)) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F);
+    if (a <= 0.01) continue;
+    const end = Math.min(WAKE_N - 1, c + WAKE_CHUNK);
+    let n = 0;
+    ctx.beginPath();
+    for (let i = c; i <= end; i++) {
+      const o = (((next - 1 - i) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F;
+      if (!wake[o + 11]) break;
+      wakePoint(wake, o, 0.09, -1, 0);
+      if (n++ === 0) ctx.moveTo(WX, WY); else ctx.lineTo(WX, WY);
+    }
+    for (let i = c + n - 1; i >= c; i--) {
+      wakePoint(wake, (((next - 1 - i) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F, 0.09, 1, 0);
+      ctx.lineTo(WX, WY);
+    }
+    if (n < 2) continue;
+    ctx.globalAlpha = a * 0.22; ctx.fill();
+  }
+  for (let i = 0; i < 28; i++) {
+    const o = (((next - 1 - i) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F;
+    const a = wakeAlpha(wake, o) * (1 - i / 28);
+    if (a <= 0.01) continue;
+    const run = B.wakeRun - wake[o + 6];
+    wakePoint(wake, o, 0.07 * wake[o + 9], 1, 0);
+    const r = (0.12 + 0.02 * run) * (cam.F / WZ);
+    ctx.globalAlpha = a * 0.55;
+    ctx.beginPath(); ctx.ellipse(WX, WY, r, r * Math.min(1, (cam.CAM_H / WZ) * 1.6), 0, 0, TAU); ctx.fill();
+  }
+  // the crest lines, both sides of the track
+  for (let L = 0; L < WAKE_LINES.length; L++) {
+    const ln = WAKE_LINES[L], k = ln[0], bow = ln[1], trough = ln[2];
+    ctx.strokeStyle = trough ? '#061312' : '#e8f3f6';
+    for (let side = -1; side <= 1; side += 2) {
+      for (let c = 0; c < WAKE_N - 1; c += WAKE_CHUNK) {
+        const om = (((next - 1 - c - (WAKE_CHUNK >> 1)) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F;
+        const a = wakeAlpha(wake, om);
+        if (a <= 0.01) continue;
+        const end = Math.min(WAKE_N - 1, c + WAKE_CHUNK);
+        let n = 0;
+        ctx.beginPath();
+        for (let i = c; i <= end; i++) {
+          const o = (((next - 1 - i) % WAKE_N + WAKE_N) % WAKE_N) * WAKE_F;
+          if (!wake[o + 11]) break;
+          wakePoint(wake, o, k, side, bow);
+          // the trough lies just beyond its crest: a little further from the camera, so a little higher
+          const y = trough ? WY - 0.05 * (cam.F / WZ) * (cam.CAM_H / WZ) * 2 : WY;
+          if (n++ === 0) ctx.moveTo(WX, y); else ctx.lineTo(WX, y);
+        }
+        if (n < 2) continue;
+        ctx.globalAlpha = a * ln[3]; ctx.lineWidth = Math.max(0.8, ln[4] * (cam.F / WZ));
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawWater(ctx, puddles, refl, waterN, waterF) {
   ctx.lineCap = 'round';
   // puddles left by the blades
   ctx.strokeStyle = '#e6f2fa';
@@ -341,14 +443,6 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
     ctx.globalAlpha = a; ctx.lineWidth = Math.max(0.8, 0.025 * s);
     ctx.beginPath(); ctx.ellipse(puddles[o], puddles[o + 1], r, r * 0.22, 0, 0, TAU); ctx.stroke();
     ctx.beginPath(); ctx.ellipse(puddles[o], puddles[o + 1], r * 0.55, r * 0.12, 0, 0, TAU); ctx.stroke();
-  }
-  // wake streaks fanning out behind the stern
-  for (let o = 0; o < wakes.length; o += 6) {
-    if (!wakes[o + 5]) continue;
-    const age = wakes[o + 3], k = age / 2.6, s = wakes[o + 2], side = wakes[o + 4];
-    ctx.globalAlpha = 0.35 * (1 - k); ctx.lineWidth = Math.max(1, 0.04 * s);
-    const y = wakes[o + 1] - side * age * 0.06 * s;
-    ctx.beginPath(); ctx.moveTo(wakes[o], y); ctx.lineTo(wakes[o] - 0.6 * s, y - side * 0.015 * s); ctx.stroke();
   }
   ctx.globalAlpha = 1;
   // shadow under the hull and a soft reflection of the white topsides (the eight only: an object's shape differs)

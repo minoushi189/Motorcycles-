@@ -22,11 +22,12 @@ const OBJECTS = [
   // upright as modelled: both ends curving up, stem up; it floats on its bottom 27 cm: sink: 0.8 draws it deeper
   { id: 'banana', name: 'Banana', score: 20, sink: 0.8 },
   // a wooden fork, tines curving up like a bow; 2 mm thick, it would float its crew under the water: thick: 3 (taller)
-  { id: 'fork', name: 'Fork', score: 10, thick: 3 },
-  { id: 'pen', name: 'Pen', score: 30 },
+  { id: 'fork', name: 'Fork', score: 10, thick: 3, sink: 0.06 },
+  { id: 'pen', name: 'Pen', score: 30, sink: 0.26 },
   // score: set by hand (the menu's asymmetry and the race's points multiplier); the engine's own score is still printed
-  // sink: metres the race draws the boat deeper than the engine floats it (its waterline raised; crew and oars follow)
-  { id: 'candy_cane', name: 'Candy cane' },
+  // sink: metres the race draws the boat deeper than the engine floats it (its waterline raised; crew and oars follow),
+  // so over half the hull is under the water and darkens into the river (the light ones float on their bottom fifth)
+  { id: 'candy_cane', name: 'Candy cane', sink: 0.26 },
 ];
 
 // glTF binary -> positions (z-up: glTF (x, y, z) -> (x, -z, y)) and triangle indices, every node's transform applied
