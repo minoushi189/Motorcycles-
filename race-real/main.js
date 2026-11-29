@@ -81,6 +81,7 @@ function applyBoatSettings() {
   // both sides pull alike: the far side's strength matches a normal stroke of yours (Space, or a phone stroke of
   // power 0.7: 1 x nearForce; a median broom stroke is already about the far side's 1), and in-time rows straight
   pb.farStrength = broom ? 1 : PB_TUNE.farStrength;
+  pb.farBlade = broom ? 1 : PB_TUNE.farBlade;          // each far-side stroke pulls a little harder than yours
   pb.straightSpm = broom ? broomStraightSpm(pb.farSpm) : pb.farSpm;
   pb.straighten = settings.game.straighten / 100;
   pb.uRef = broom ? BROOM.uRef : PB_TUNE.uRef;

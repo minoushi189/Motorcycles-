@@ -66,6 +66,8 @@ function onFrame(frameDt) {           // your render loop, any frame rate
     sim.user.rate  = playerRateSpm;   // strokes per minute
     sim.user.power = playerPower;     // ~0..1.7 (1 = normal)
     sim.user.lean  = playerLeanM;     // lateral CoG offset of the player's rowers, m (+ = towards +y)
+    // sim.user.blade / sim.ai.blade: x that side's blade drag (default 1). The water's drag usually limits the blade
+    // force, not power, so this is what makes one side's strokes pull harder.
     sim.step();
     acc -= sim.dt;
   }
@@ -73,7 +75,7 @@ function onFrame(frameDt) {           // your render loop, any frame rate
 }
 ```
 
-- The AI side (`sim.ai = { phase, rate, power }`) advances by itself. You may change `rate`/`power`.
+- The AI side (`sim.ai = { phase, rate, power, blade }`) advances by itself. You may change `rate`/`power`/`blade`.
 - If `sim.user.external` is false, the player's phase also advances by itself at `sim.user.rate`.
 - Don't freeze `user.phase` mid-stroke. The slide would hold a constant acceleration. Use `user.hold` instead.
 - The engine is deterministic: the same config and inputs give the same trajectory. Keep stepping at `sim.dt`.

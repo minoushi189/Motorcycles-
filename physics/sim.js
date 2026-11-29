@@ -134,8 +134,10 @@ export class Simulation {
     eulerZYX(this.eul[0], this.eul[1], this.eul[2], this.R);
 
     // ---------- crew ----------
-    this.ai = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power };
-    this.user = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power, lean: 0, external: false, hold: false };
+    // blade: x the blade's drag (its grip on the water), 1 = as configured. The water's drag, not the crew's power,
+    // usually sets the blade force, so this is what makes one side's strokes pull harder.
+    this.ai = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power, blade: 1 };
+    this.user = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power, blade: 1, lean: 0, external: false, hold: false };
     this.crew = [];
     this.swimmers = [];
     this.events = [];
@@ -505,7 +507,7 @@ export class Simulation {
         const vbx = v[0] + w[1] * rz - w[2] * ry, vby = v[1] + w[2] * rx - w[0] * rz;
         const slip = p.reach * p.thetaDot + vbx * nbX + vby * nbY;
         p.slip = slip;
-        const Fh = rhoCdA * slip * Math.abs(slip);
+        const Fh = rhoCdA * clk.blade * slip * Math.abs(slip);
         const Fcap = Fpk * p.prof * clk.power;
         fb = Math.max(0, Math.min(Fh, Fcap));
         p.slipLimited = Fh < Fcap;

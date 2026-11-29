@@ -19,12 +19,13 @@ objects sit at the screen plane. How to run: README.md.
   hydrodynamics, rigid body, crew and oars; each blade catches, slips through the water and pushes on its pin, and
   the yaw comes from the torque of those forces), adapted in race-real/physics-boat.js. The hull is a generated
   17.6 m shell (also for object boats, which keep their own drawing and limits); roll is locked. Tunables in
-  physics-boat.js TUNE (nearForce 1.5 and farStrength 1.5: both sides pull alike (broom mode keeps the far side at 1, a median broom stroke's match), uRef, yawTrim, rudder limit, driftPower, restitution 0.6 + friction 0.3 for hits on the bank or buoys, agility: yawGain 6 + turnAssist 0.6 for a quick, bigger turn, surgeGain 2.5 below cruise...); raceDebug.pb in ?debug. Oxford keeps a
+  physics-boat.js TUNE (nearForce 1.5, farStrength 1.5 and farBlade 1.15: the far side (30/min) pulls a little more per stroke than yours, so rowing in time with it goes straight (broom mode keeps its calibrated far side strength: 1, 1), uRef 6.1 (in time at 30/min), yawTrim, rudder limit, driftPower, restitution 0.6 + friction 0.3 for hits on the bank or buoys, agility: yawGain 6 + turnAssist 0.6 for a quick, bigger turn, surgeGain 2.5 below cruise...); raceDebug.pb in ?debug. Oxford keeps a
   simple steady model.
 - Rowing steers: you row the near side (each Space or phone-camera stroke is one stroke cycle; between strokes your
-  rowers hold at frontstops), the far side rows itself at 30 a minute (a dial) as hard as yours, so rowing in time with it goes straight. Row
+  rowers hold at frontstops), the far side rows itself at 30 a minute (a dial; the broom's own dial is 30 too), each stroke pulling a little harder than yours, so rowing in
+  time with it goes straight. Row
   slower, lighter or late and the boat turns towards the camera; faster or harder and it turns away; the cox's rudder caps the heading at about 30°.
-  Turn resistance (a dial) is the hull's yaw damping; Self-straightening (a dial, 30%) pulls the heading back to 0
+  Turn resistance (a dial) is the hull's yaw damping; Self-straightening (a dial, 20%) pulls the heading back to 0
   (pb.straighten x TUNE.straightenK, damped), so a turned boat levels out with no leftover angle. A faint dotted line on the water marks your line. The blades
   bump the near bank or the buoy line at the limits: a rigid-body impact at the touching point (bow, stern or end
   blade) bounces the hull off with 60% of its speed into the limit and swings it away; friction takes forward speed

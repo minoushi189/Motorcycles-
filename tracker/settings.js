@@ -17,7 +17,7 @@ export const DETECTOR_DIALS = [
     help: 'How far past the middle the hands must come, as a share of your usual stroke, before a stroke counts. Higher ignores shaky hands; lower reacts sooner.' },
   { key: 'maxRate', label: 'Fastest rate', min: 40, max: 140, step: 5, def: 100, fmt: (v) => `${v} /min`,
     help: 'Strokes closer together than this are ignored (stops one stroke counting twice).' },
-  { key: 'smoothingMs', label: 'Smoothing', min: 0, max: 250, step: 10, def: 80, fmt: (v) => `${v} ms`,
+  { key: 'smoothingMs', label: 'Smoothing', min: 0, max: 250, step: 10, def: 50, fmt: (v) => `${v} ms`,
     help: 'Smooths the hand position. More is steadier but reacts a little later.' },
   { key: 'confidence', label: 'Body confidence', min: 0.2, max: 0.9, step: 0.05, def: 0.5, fmt: (v) => `${Math.round(v * 100)}%`,
     help: 'How sure the pose model must be about a shoulder and wrist to use them. Lower it if the rower keeps getting lost (poor light).' },
