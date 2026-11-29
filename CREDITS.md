@@ -22,7 +22,9 @@ Every open-source library, model and image used (CamHack rule).
   (race-real/; gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
 - Race commentary lines (race-real/commentary.json), read by the browser's own speech voice.
 - Object-boat physics engine (physics/), the object scanner's outline finding and asymmetry test (scan/).
-- Ready-made object boats' 3D models (assets/objects/banana.glb, fork.glb, pen.glb, candy_cane.glb; made in Blender)
+- Ready-made object boats' 3D models (assets/objects/banana.glb, pen.glb, candy_cane.glb; made in Blender)
   and their pictures (assets/objects/*.png, rendered from the models).
+- Wooden fork model (assets/objects/fork.glb, birch textures; exported with trimesh), turned to metres and y-up for
+  scan/preload.mjs. Source: TODO (who made it, licence).
 - Main menu background (assets/menu/race.jpg): a frame rendered by race-real/ (the Park2 photo above, and the team's
   3D boats).

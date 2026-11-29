@@ -9,7 +9,8 @@
 // The matrix from the glTF's coordinates to that body frame is saved with each boat (race-real/boats3d.js applies it).
 // Pictures (assets/objects/<id>.png, side views for the menu and the start card) are made separately in a browser.
 //
-// Run it again after adding or changing a model: it rewrites race-real/objects.js.
+// Run it again after adding or changing a model: it rewrites race-real/objects.js. `node scan/preload.mjs fork pen`
+// scores only those and keeps the other boats as they are in objects.js.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeMesh, prepareCustomMesh } from '../physics/mesh.js';
@@ -19,15 +20,17 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCALE = 50;                                    // as scan/: 1 cm of object -> 50 cm of boat
 const OBJECTS = [
   { id: 'banana', name: 'Banana' },
-  { id: 'fork', name: 'Fork', flip: true, score: 30 },  // hump up: lying as modelled, its bent neck sinks under the crew
-  { id: 'pen', name: 'Pen', score: 20 },
+  // a wooden fork, tines curving up like a bow; 2 mm thick, it would float its crew under the water: thick: 3 (taller)
+  { id: 'fork', name: 'Fork', score: 20, thick: 3 },
+  { id: 'pen', name: 'Pen', score: 30 },
   // score: set by hand (the menu's asymmetry and the race's points multiplier); the engine's own score is still printed
   { id: 'candy_cane', name: 'Candy cane' },
 ];
 
 // glTF binary -> positions (z-up: glTF (x, y, z) -> (x, -z, y)) and triangle indices, every node's transform applied
 // flip: upside down (turned 180° about the long axis), (x, y, z) -> (x, -y, -z) after turning it z-up.
-function readGLB(path, flip) {
+// thick: its height multiplied (a thin object can't float a crew above the water).
+function readGLB(path, flip, thick = 1) {
   const b = readFileSync(path), ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), dv = new DataView(ab);
   let off = 12, json = null, bin = null;
   while (off < dv.byteLength) {
@@ -63,7 +66,7 @@ function readGLB(path, flip) {
       for (let i = 0; i < P.length; i += 3) {
         const x = P[i], y = P[i + 1], z = P[i + 2];
         const wx = M[0] * x + M[4] * y + M[8] * z + M[12], wy = M[1] * x + M[5] * y + M[9] * z + M[13], wz = M[2] * x + M[6] * y + M[10] * z + M[14];
-        pos.push(wx, flip ? wz : -wz, flip ? -wy : wy);
+        pos.push(wx, flip ? wz : -wz, (flip ? -wy : wy) * thick);
       }
       const I = prim.indices !== undefined ? read(prim.indices) : Float64Array.from({ length: P.length / 3 }, (_, i) => i);
       for (const k of I) idx.push(base + k);
@@ -85,9 +88,16 @@ function closedMesh(raw) {
 }
 
 const r = (v, d = 4) => +v.toFixed(d);
+const only = process.argv.slice(2);
+const kept = only.length ? (await import('../race-real/objects.js')).OBJECT_BOATS : [];
 const boats = [];
 for (const o of OBJECTS) {
-  const raw = readGLB(`${ROOT}assets/objects/${o.id}.glb`, o.flip);
+  if (only.length && !only.includes(o.id)) {
+    const b = kept.find((k) => k.id === o.id);
+    if (!b) throw new Error(`${o.id} is not in race-real/objects.js yet: score it too`);
+    boats.push(b); continue;
+  }
+  const raw = readGLB(`${ROOT}assets/objects/${o.id}.glb`, o.flip, o.thick);
   const mesh = closedMesh(raw);
   const p = mesh.pos, idx = mesh.idx;
   // long axis seen from above: area-weighted principal axis of the triangles' centres in x-y
@@ -113,12 +123,13 @@ for (const o of OBJECTS) {
   }
   const ctr = lo.map((l, k) => (l + hi[k]) / 2);
   for (let i = 0; i < q.length; i += 3) for (let k = 0; k < 3; k++) q[i + k] = (q[i + k] - ctr[k]) * SCALE;
-  // glTF (x, y, z) -> body: zup = (x, -f z, f y) (f = -1 upside down); rot = Rz(-th) zup; body = SCALE (rot - ctr).
+  // glTF (x, y, z) -> body: zup = (x, -f z, f k y) (f = -1 upside down, k = thick); rot = Rz(-th) zup;
+  // body = SCALE (rot - ctr).
   // Column-major 4x4.
-  const S = SCALE, f = o.flip ? -1 : 1;
+  const S = SCALE, f = o.flip ? -1 : 1, k = o.thick ?? 1;
   const matrix = [
     S * c, S * s, 0, 0,                                   // glTF x -> body
-    0, 0, f * S, 0,                                       // glTF y -> body (up)
+    0, 0, f * k * S, 0,                                   // glTF y -> body (up)
     f * S * s, -f * S * c, 0, 0,                          // glTF z -> body: zup (0, -f, 0) rotated
     -S * ctr[0], -S * ctr[1], -S * ctr[2], 1,
   ].map((v) => r(v, 6));
