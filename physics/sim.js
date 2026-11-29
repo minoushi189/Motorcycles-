@@ -1,7 +1,7 @@
 // Simulation: rigid hull + crew + oars, per-triangle hydro, lockable rotational DOFs. Pure module.
 // Internal frame: z-up, metres, kg, s, right-handed. x = river direction (boat moves +x), y = port (left), z = up.
 // Deterministic: fixed internal step (cfg.dt, default 1/480 s), no randomness.
-import { bounds, centreOnBBox, eulerZYX, massProperties, rotateMesh, scaleMesh, triNormals, createRaycaster, decimate, cloneMesh } from './mesh.js';
+import { bounds, centreOnBBox, eulerZYX, massProperties, rotateMesh, scaleMesh, triNormals, createRaycaster, decimate, makeMesh, badEdges, orientOutward } from './mesh.js';
 import { buildAssetMesh } from './assets.js';
 import { createHydro, computeHydro, ittcCf } from './hydro.js';
 
@@ -68,6 +68,17 @@ function addAt(F, T, xc, px, py, pz, fx, fy, fz) {
   T[0] += ry * fz - rz * fy; T[1] += rz * fx - rx * fz; T[2] += rx * fy - ry * fx;
 }
 
+function checkedMesh(m) {
+  if (!m || !m.pos || !m.idx || m.pos.length % 3 || m.idx.length % 3 || m.idx.length < 12) throw new Error('config.mesh needs { pos: [x,y,z,...], idx: [a,b,c,...] } with at least 4 triangles');
+  const out = makeMesh(Float64Array.from(m.pos), Uint32Array.from(m.idx));
+  for (let i = 0; i < out.pos.length; i++) if (!Number.isFinite(out.pos[i])) throw new Error('config.mesh.pos has a non-finite value');
+  for (let i = 0; i < out.idx.length; i++) if (out.idx[i] >= out.pos.length / 3) throw new Error('config.mesh.idx refers to a missing vertex');
+  const bad = badEdges(out);
+  if (bad) throw new Error(`config.mesh is not watertight (${bad} bad edges): weld it first (mesh.js weld / prepareCustomMesh)`);
+  if (m.attr) out.attr = m.attr;
+  return orientOutward(out);
+}
+
 export class Simulation {
   constructor(config = {}) {
     const cfg = (this.cfg = mergeConfig(DEFAULTS, config));
@@ -77,7 +88,9 @@ export class Simulation {
     this.rho = W.rho; this.g = W.g; this.nu = W.nu;
 
     // ---------- geometry ----------
-    let mesh = config.mesh ? cloneMesh(config.mesh) : buildAssetMesh(cfg.asset, cfg.asset_params);
+    // Geometry: a caller-supplied closed mesh (config.mesh = { pos: [x,y,z,...] metres, idx: [a,b,c,...] },
+    // z-up, long axis +x) or a built-in generator (config.asset). Nothing is loaded from files.
+    let mesh = config.mesh ? checkedMesh(config.mesh) : buildAssetMesh(cfg.asset, cfg.asset_params);
     const [or, op, oy] = cfg.orientation_deg.map((d) => d * D2R);
     rotateMesh(mesh, eulerZYX(oy, op, or));
     centreOnBBox(mesh);
@@ -122,7 +135,7 @@ export class Simulation {
 
     // ---------- crew ----------
     this.ai = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power };
-    this.user = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power, lean: 0, external: false };
+    this.user = { phase: 0, rate: cfg.stroke.ai_rate, power: cfg.stroke.ai_power, lean: 0, external: false, hold: false };
     this.crew = [];
     this.swimmers = [];
     this.events = [];
@@ -467,7 +480,11 @@ export class Simulation {
       if (p.role !== 'rower') continue;
       const isUser = p.side === -1;
       const clk = isUser ? this.user : this.ai;
-      this.strokeState(p, clk.phase, clk.rate);
+      if (isUser && this.user.hold) {
+        // waiting at frontstops for the next catch (keyboard play): still, blades squared at the catch angle.
+        // Never freeze the stroke clock mid-cycle instead: the slide would sit at a constant acceleration.
+        p.drive = false; p.tau = 1; p.theta = p.catchA; p.thetaDot = 0; p.slide = -CR.slide / 2; p.slideAcc = 0; p.prof = 0;
+      } else this.strokeState(p, clk.phase, clk.rate);
       const side = p.side;
       this.toWorld(p.pinB, p.pinW);
       const th = p.theta, sth = Math.sin(th), cth = Math.cos(th);
