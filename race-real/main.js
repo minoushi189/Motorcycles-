@@ -377,7 +377,7 @@ startLoop((dt, t, stats) => {
   const oxPx = (cam.F * Math.abs(oxford.X)) / oxford.Z, oxHalfPx = (cam.F * (HALF_LEN + 3)) / oxford.Z;
   st.oxVisible = oxPx < w / 2 + oxHalfPx;
   if (boats3d) {
-    // 3D boats: their water (shadow, reflection) on the river here, the models in the WebGL layer,
+    // 3D boats: their water (shadow, reflection, wake, puddles) on the river here, the models in the WebGL layer,
     // and what is nearer than Cambridge on the front layer
     drawFloaters(ctx, zSplit, BUOY_LINES[0], t);
     if (st.oxVisible) oxford.drawWater(ctx);

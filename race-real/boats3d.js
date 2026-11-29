@@ -13,7 +13,7 @@
 // Both hulls white. Cambridge: light-blue accents (sheer stripe, blades), pink near side (the rowers you control),
 // light-blue far side. Oxford: dark-blue accents (stripe, the model's navy blades) and the model's navy kit.
 // Each hull also wobbles a little (roll, pitch, heave), so it sits in the water rather than on rails.
-// Blade positions on the water are handed back to eight.js (boat.blades3d) for the catch splashes.
+// Blade positions on the water are handed back to eight.js (boat.blades3d) for the catch splashes and puddles.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
