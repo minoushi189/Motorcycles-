@@ -10,8 +10,9 @@ python3 race-real/server.py
 Open http://localhost:8000/race-real/ and press **F** for fullscreen. Hold the grey filter over one eye, keep
 both eyes open. Stop the server with Ctrl+C.
 
-**Controls:** Space = one stroke (the first stroke starts the race) · E = switch which eye has the lens (before the
-start) · H = HUD · D = debug (fps, slow frames) · after the finish: N or Enter = leaderboard, R = race again.
+**Controls:** Space = one stroke (the first stroke starts the race) · S = settings (phone camera and rowing dials) ·
+E = switch which eye has the lens (before the start) · H = HUD · D = debug (fps, slow frames) · after the finish: N
+or Enter = leaderboard, R = race again.
 `?drift=-4` in the URL adds a current (-10..10).
 
 **Port 8000 busy:** `python3 race-real/server.py 8010`.
@@ -46,6 +47,17 @@ computer need internet, not the same Wi-Fi. Nothing to install on the phone.
 3. Stand the phone side-on to the rower, 2-3 m away, head to hips in view, plugged in.
 4. Open the race (`race-real/`) in the same browser. It joins the same room by itself; the start card says
    "Phone camera connected". Space keeps working.
+
+**Tuning:** press **S** in the race (or tap **Settings** on the phone). While the panel is open before the start, row
+to test: each stroke flashes with its size against what's needed, without starting the race. Close it (S) to race.
+- Phone camera: **Sensitivity** (lower if it counts wobbles, higher if it misses strokes), **Jitter guard** (how far
+  past the middle the hands must come), **Fastest rate** (stops double counts), **Smoothing**, **Body confidence**
+  (lower in poor light). The phone's Settings also shows a live meter of the hands against the two thresholds. Both
+  sides keep the same values: the last change wins, and the phone picks them up when it connects.
+- Rowing in the game: **Far side rate** (row at this rate to go straight), **Steering** (rate difference for the full
+  turn), **Rate smoothing**, and **Phone camera strokes** on/off.
+
+The phone runs the tracker from GitHub Pages, so changes to `tracker/` reach it only once they are on the live site.
 
 ## Main menu and choosing your boat
 The main page (http://localhost:8000/) is a newspaper-style front page: **Race**, **Scan an object**, and a
