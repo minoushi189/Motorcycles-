@@ -13,14 +13,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { makeMesh, prepareCustomMesh } from '../physics/mesh.js';
-import { scoreMesh } from './asymmetry.js';
+import { scoreMesh, difficultyOf } from './asymmetry.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCALE = 50;                                    // as scan/: 1 cm of object -> 50 cm of boat
 const OBJECTS = [
   { id: 'banana', name: 'Banana' },
-  { id: 'fork', name: 'Fork', flip: true },        // hump up: lying as modelled, its bent neck sinks under the crew
-  { id: 'pen', name: 'Pen' },
+  { id: 'fork', name: 'Fork', flip: true, score: 30 },  // hump up: lying as modelled, its bent neck sinks under the crew
+  { id: 'pen', name: 'Pen', score: 20 },
+  // score: set by hand (the menu's asymmetry and the race's points multiplier); the engine's own score is still printed
   { id: 'candy_cane', name: 'Candy cane' },
 ];
 
@@ -126,7 +127,8 @@ for (const o of OBJECTS) {
   const res = await scoreMesh({ pos: q, idx });
   console.log(`score ${res.score} (${res.difficulty}), drift ${res.drift}, ${res.rowers} rowers, yaw ${res.yawAsym.toFixed(2)} °/s, roll ${res.rollAsym.toFixed(2)}°${res.capsized ? ", capsizes (its mirror image does not)" : ""}${res.rollLocked ? ", tips over either way: scored held level" : ""}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   boats.push({
-    id: o.id, preset: true, name: o.name, score: res.score, difficulty: res.difficulty, drift: res.drift,
+    id: o.id, preset: true, name: o.name, score: o.score ?? res.score,
+    difficulty: o.score === undefined ? res.difficulty : difficultyOf(o.score).name, drift: res.drift,
     picture: `assets/objects/${o.id}.png`, at: 0,
     hull: { glb: `assets/objects/${o.id}.glb`, matrix, lengthM: r(res.lengthM, 3), thickness: r(res.thickness, 4), crew: res.crew },
   });

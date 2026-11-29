@@ -114,9 +114,14 @@ const objectPic = new Image();
 if (scanned?.picture) objectPic.src = scanned.picture;
 const objectPicReady = () => objectPic.complete && objectPic.naturalWidth > 0;
 
-// Points (0-100) for rowing straight: your path is sampled every metre down the course and compared with your starting line
-// (the distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
-const PATH_MAX = 400, STRAIGHT_ZERO_M = 3.0;
+// Points (0-100): how straight you rowed x how hard your boat is to row straight.
+//  - Straightness (0-100): your path is sampled every metre down the course and compared with your starting line (the
+//    distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
+//  - x the boat's asymmetry (0-100, fleet.js): from ASYM_BASE at asymmetry 0 to 1 at asymmetry 100, so only a very
+//    asymmetric boat rowed dead straight scores 100 (a symmetric one at most 100 x ASYM_BASE).
+const PATH_MAX = 400, STRAIGHT_ZERO_M = 3.0, ASYM_BASE = 0.5;
+const asymScore = Math.max(0, Math.min(100, Number(scanned.score) || 0));
+const asymMult = Math.round(100 * (ASYM_BASE + (1 - ASYM_BASE) * (asymScore / 100))) / 100;   // 2 decimals, as shown
 const path = { m: new Float32Array(PATH_MAX), z: new Float32Array(PATH_MAX), n: 0, idealZ: Z_PLAYER };
 
 let cfg = loadConfig();
@@ -153,7 +158,7 @@ const st = {
   tRace: 0, clock: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
   camM: 0, oxM: 0, oxK: 0, oxPace: 1, touching: false, lastCrashT: -99, oxFinishT: -1, camFinishT: -1, oxMAtFinish: 0, leader: 0, oxVisible: false, vis: 1,
   bumps: 0, clearT: 9, said: { half: false, final: false, close: false, goodStart: false },
-  bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, won: false, driftT: 0, lastDriftLine: -99,
+  bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, straight: 0, won: false, driftT: 0, lastDriftLine: -99,
   subtitle: '', subtitleT: 0, introA: 1, introW: 0, tagA: 1, tagW: 0, oxTagW: 0,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
@@ -261,7 +266,8 @@ function finishRace() {
   let sq = 0;
   for (let i = 0; i < path.n; i++) { const e = path.z[i] - path.idealZ; sq += e * e; }
   const rms = path.n ? Math.sqrt(sq / path.n) : 0;
-  st.points = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
+  st.straight = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
+  st.points = Math.round(st.straight * asymMult);
   const marginM = COURSE_M - st.oxM, marginS = st.oxFinishT >= 0 ? st.tRace - st.oxFinishT : 0;
   say(st.won ? (marginM > 10 ? 'win_big' : 'win_close') : (marginS < 2 ? 'lose_close' : 'lose_big'));
 }
@@ -680,7 +686,7 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
     ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';
     ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, py + 352);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#c9ccc4';
-    ctx.fillText(`${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  drift ${drift}  ·  R to row again`, w / 2, py + 380);
+    ctx.fillText(`Straight ${st.straight} / 100  ×  ${asymMult.toFixed(2)} for asymmetry ${asymScore}  ·  ${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  R to row again`, w / 2, py + 380);
     // Next button
     nextBtn.w = 150; nextBtn.h = 42; nextBtn.x = w / 2 - nextBtn.w / 2; nextBtn.y = py + 398;
     ctx.fillStyle = '#c23d7c';
