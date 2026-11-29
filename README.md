@@ -41,7 +41,7 @@ leaderboard there: GitHub Pages only serves static files.)
   catching up, pulling away, halfway, the final stretch, a close finish, the result and more.
   E switches the lens eye, H shows a small HUD (with the commentary as subtitles), `?debug` fps.
 - `pulfrich_canal/`, `pulfrich_towpath_v2/` offline Python renderers for the demo videos (not loaded by the site).
-- `calibrate/`, `tracker/` stubs. `cox/` voice + lines (the other pages; race-real has its own commentary). `pi/` fan notes. `shared/` maths and helpers used by everything.
+- `calibrate/`, `tracker/` stubs. `cox/` voice + lines (the other pages; race-real has its own commentary). `shared/` maths and helpers used by everything.
 
 ## Glasses
 Cardboard paddle with smoke-grey plastic (report cover) over ONE eyehole, 1-3 layers. Grey only; red/blue or cinema 3D glasses do not work.
