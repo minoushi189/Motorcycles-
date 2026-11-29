@@ -17,7 +17,7 @@ objects sit at the screen plane. How to run: README.md.
   hydrodynamics, rigid body, crew and oars; each blade catches, slips through the water and pushes on its pin, and
   the yaw comes from the torque of those forces), adapted in race-real/physics-boat.js. The hull is a generated
   17.6 m shell (also for object boats, which keep their own drawing and limits); roll is locked. Tunables in
-  physics-boat.js TUNE (nearForce 1.5 = your side pulls 50% harder, uRef, yawTrim, rudder limit, driftPower, restitution 0.6 + friction 0.3 for hits on the bank or buoys...); raceDebug.pb in ?debug. Oxford keeps a
+  physics-boat.js TUNE (nearForce 1.5 = your side pulls 50% harder, uRef, yawTrim, rudder limit, driftPower, restitution 0.6 + friction 0.3 for hits on the bank or buoys, agility: yawGain 6 + turnAssist 0.6 for a quick, bigger turn, surgeGain 2.5 below cruise...); raceDebug.pb in ?debug. Oxford keeps a
   simple steady model.
 - Rowing steers: you row the near side (each Space or phone-camera stroke is one stroke cycle; between strokes your
   rowers hold at frontstops), the far side rows itself at 30 a minute (a dial). Row slower, lighter or late and the

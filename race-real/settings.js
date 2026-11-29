@@ -12,7 +12,7 @@ import { DETECTOR_DIALS, DETECTOR_KEY, createSettingsStore, buildDials } from '.
 export const GAME_DIALS = [
   { key: 'farRate', label: 'Far side rate', min: 20, max: 40, step: 1, def: 30, fmt: (v) => `${v} /min`,
     help: 'The far side rows itself at this rate. Your rowers pull 50% harder, so you go straight well below it (about 23 against 30).' },
-  { key: 'turnResist', label: 'Turn resistance', min: 5, max: 100, step: 5, def: 25, fmt: (v) => `${v}%`,
+  { key: 'turnResist', label: 'Turn resistance', min: 5, max: 100, step: 5, def: 10, fmt: (v) => `${v}%`,
     help: 'How hard the water holds the hull on its heading (physics: the hull\'s yaw damping). Lower turns more for the same uneven stroke.' },
   { key: 'rateSmoothing', label: 'Rate smoothing', min: 0, max: 80, step: 5, def: 50, fmt: (v) => `${v}%`,
     help: 'How much of your previous rate each new stroke keeps. More is steadier steering; less follows every stroke.' },
