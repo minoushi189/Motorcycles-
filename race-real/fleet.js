@@ -1,11 +1,14 @@
 // The fleet: the boats you can race, kept in this browser (localStorage).
 //   - the original Cambridge eight (always there, asymmetry score 20: Easy, a gentle current of +1)
+//   - the ready-made objects (always there): real 3D models scored by the physics engine (objects.js)
 //   - every object scanned on scan/ (newest first, at most MAX_BOATS; the oldest is dropped when the list or the
 //     browser's storage is full)
 // The chosen boat is remembered too; race-real/ races it, the main page lets you pick it.
 //
 // A scanned boat: { id, name, score, difficulty, drift, picture (data URL), hull: { polygon, thickness, lengthM, crew,
-// top, side }, at } (written by scan/analyse.js). Plain functions, no dependencies; used by the main page, scan/ and race-real/.
+// top, side }, at } (written by scan/analyse.js). A ready-made object has preset: true and hull: { glb, matrix, lengthM,
+// crew }; its paths are made absolute here. Plain functions; used by the main page, scan/ and race-real/.
+import { OBJECT_BOATS } from './objects.js';
 
 const LIST_KEY = 'pulfrich.objects', PICK_KEY = 'pulfrich.boat', LEGACY_KEY = 'pulfrich.object';
 const MAX_BOATS = 12;
@@ -14,6 +17,11 @@ export const EIGHT = Object.freeze({
   id: 'eight', eight: true, name: 'Cambridge eight', score: 20, difficulty: 'Easy', drift: 1,
   picture: '', at: 0,
 });
+
+const fromRoot = (p) => new URL(`../${p}`, import.meta.url).href;
+export const PRESETS = OBJECT_BOATS.map((b) => Object.freeze({
+  ...b, picture: fromRoot(b.picture), hull: { ...b.hull, glb: fromRoot(b.hull.glb) },
+}));
 
 export const difficultyOf = (score) => (score <= 29 ? 'Easy' : score <= 64 ? 'Medium' : 'Hard');
 
@@ -38,7 +46,7 @@ export function scannedBoats() {
   return list.filter((b) => b && Number.isFinite(b.score) && b.id);
 }
 
-export const allBoats = () => [EIGHT, ...scannedBoats()];
+export const allBoats = () => [EIGHT, ...PRESETS, ...scannedBoats()];
 
 // Save the list; when the browser's storage is full, drop the oldest boats until it fits.
 function store(list) {
@@ -71,5 +79,5 @@ const pickedId = () => { try { return localStorage.getItem(PICK_KEY) || EIGHT.id
 export function chosenBoat() {
   const id = pickedId();
   if (id === EIGHT.id) return EIGHT;
-  return scannedBoats().find((b) => b.id === id) || EIGHT;
+  return PRESETS.find((b) => b.id === id) || scannedBoats().find((b) => b.id === id) || EIGHT;
 }

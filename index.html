@@ -116,7 +116,7 @@
       sc.append(`Asymmetry ${b.score}`, el('span', 'lvl ' + (b.difficulty || 'Easy'), b.difficulty || 'Easy'));
       card.appendChild(sc);
       if (b.id === picked) card.appendChild(el('span', 'tick', 'Chosen'));
-      if (!b.eight) {
+      if (!b.eight && !b.preset) {
         const del = el('button', 'del', '×'); del.type = 'button'; del.title = 'Remove this boat';
         del.onclick = (e) => { e.stopPropagation(); removeBoat(b.id); render(); };
         card.appendChild(del);
