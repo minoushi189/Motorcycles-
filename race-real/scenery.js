@@ -5,7 +5,10 @@
 //   - each photo face is baked once into its own canvas (kept small: drawing from one huge canvas is ~60x slower);
 //   - the reflection is the panorama flipped at half resolution, drawn in strips that wobble with the ripples;
 //   - ripples come from waternormals.jpg, baked into a dark tile and drawn as a perspective pattern per strip;
-//   - leaves and pads are pre-rendered sprites that drift with the water at their own distance.
+//   - leaves and pads are pre-rendered sprites that drift with the water at their own distance;
+//   - waves: short crests (a light sky-lit face under a dark trough) scattered over the river, each drifting with the
+//     water at its own distance (so its depth comes from the same speed as the water's) and swelling and fading in
+//     place: nothing moves sideways on its own, nothing jumps.
 // Everything that can be built ahead is built in buildScenery(); the draw functions allocate nothing.
 import { cam, Z_BANK, Z_PANO, BUOY_LINES, yAt, pxPerM, zAtY } from './camera.js';
 
@@ -23,6 +26,11 @@ const WATER_RES = 0.5;
 const N_LEAF = 260, N_PAD = 9;
 const LEAF_M = 0.13, PAD_M = 0.32;
 const LEAF_COLS = ['#cc6b29', '#b34d1f', '#e09e38', '#8c421f', '#9e7a33'];
+const N_WAVE = 150;
+const WAVE_LEN_M = [0.5, 1.6];                     // crest length range (m)
+const WAVE_H_M = 0.16;                             // crest face height (m, before foreshortening)
+const WAVE_ALPHA = 0.5;                            // at its fullest
+const WAVE_LEVELS = 6;                             // brightness steps: one fill per step and colour
 
 const S = {
   images: null, res: 1, yBank: 0, waterH: 0,
@@ -33,6 +41,7 @@ const S = {
   buoys: null,
   leafSprites: null, padSprites: null,
   fx: null, fz: null, fy: null, fk: null, fph: null, fpad: null, nFloat: 0,
+  wx: null, wz: null, wl: null, wph: null, ww: null, wa: null,
   panoX: 0, waterM: 0,
 };
 
@@ -173,6 +182,17 @@ export function buildScenery(dpr) {
   items.sort((a, b) => b.Z - a.Z);                    // far to near
   items.forEach((it, i) => { S.fx[i] = it.x; S.fz[i] = it.Z; S.fy[i] = yAt(it.Z); S.fk[i] = it.k; S.fph[i] = it.ph; S.fpad[i] = it.pad ? 1 : 0; });
   S.nFloat = n;
+
+  // ---- waves: spread evenly over the screen's water area, like the leaves ----
+  S.wx = new Float32Array(N_WAVE); S.wz = new Float32Array(N_WAVE); S.wl = new Float32Array(N_WAVE);
+  S.wph = new Float32Array(N_WAVE); S.ww = new Float32Array(N_WAVE); S.wa = new Float32Array(N_WAVE);
+  for (let i = 0; i < N_WAVE; i++) {
+    S.wz[i] = zAtY(S.yBank + 3 + Math.random() * (waterH - 3));
+    S.wl[i] = WAVE_LEN_M[0] + Math.random() * (WAVE_LEN_M[1] - WAVE_LEN_M[0]);
+    S.wx[i] = Math.random() * (w + 200) - 100;
+    S.wph[i] = Math.random() * 6.28;
+    S.ww[i] = 0.5 + Math.random() * 0.7;            // rad/s: each crest swells and fades at its own pace
+  }
 }
 
 function buoySprite(r, rgb) {
@@ -235,6 +255,27 @@ export function updateScenery(dt, vBankPx) {
     const m = (S.fpad[i] ? PAD_M : LEAF_M) * pxPerM(S.fz[i]) + 4;
     if (S.fx[i] < -m) S.fx[i] += w + 2 * m;
   }
+  for (let i = 0; i < N_WAVE; i++) {
+    S.wx[i] -= vBankPx * (Z_BANK / S.wz[i]) * dt;
+    const m = S.wl[i] * pxPerM(S.wz[i]) + 4;
+    if (S.wx[i] < -m) S.wx[i] += w + 2 * m;
+  }
+}
+
+// One crest at brightness step `lev`: a thin lens, lit face (light) or the trough just beyond it (dark).
+function waveCrests(ctx, lev, dark) {
+  ctx.beginPath();
+  for (let i = 0; i < N_WAVE; i++) {
+    if (S.wa[i] !== lev) continue;
+    const Z = S.wz[i], k = pxPerM(Z);
+    const L = 0.5 * S.wl[i] * k, x = S.wx[i];
+    const T = WAVE_H_M * k * Math.min(1, (cam.CAM_H / Z) * 1.6);   // foreshortened like the ripples
+    const y = yAt(Z) + (dark ? -T * 0.9 : 0);
+    ctx.moveTo(x - L, y);
+    ctx.quadraticCurveTo(x, y + T * (dark ? 0.7 : 1.2), x + L, y);
+    ctx.quadraticCurveTo(x, y - T * 0.25, x - L, y);
+  }
+  ctx.fill();
 }
 
 // Draw a horizontal slice of the 4-face panorama (or its reflection) starting at panorama x = px.
@@ -290,6 +331,19 @@ export function drawBackground(ctx, t) {
     m.f = y - (((Z / RIPPLE_TILE_M) * n) % n) * syp + t * 4 * syp;
     pat.setTransform(m);
     ctx.fillRect(0, y, w, sh + 0.5);
+  }
+  ctx.globalAlpha = 1;
+
+  // waves: each crest's brightness is a step 1..WAVE_LEVELS (0 = flat right now), drawn one step at a time
+  for (let i = 0; i < N_WAVE; i++) {
+    const x = S.wx[i], L = S.wl[i] * pxPerM(S.wz[i]);
+    const s = Math.sin(t * S.ww[i] + S.wph[i]);
+    S.wa[i] = x < -L || x > w + L || s <= 0 ? 0 : Math.ceil(s * s * WAVE_LEVELS);
+  }
+  for (let lev = 1; lev <= WAVE_LEVELS; lev++) {
+    const a = (WAVE_ALPHA * lev) / WAVE_LEVELS;
+    ctx.globalAlpha = a; ctx.fillStyle = '#03100f'; waveCrests(ctx, lev, true);
+    ctx.globalAlpha = a * 0.8; ctx.fillStyle = '#b9cfd4'; waveCrests(ctx, lev, false);
   }
   ctx.globalAlpha = 1;
   screen.drawImage(S.water, 0, yb, w, h - yb);
