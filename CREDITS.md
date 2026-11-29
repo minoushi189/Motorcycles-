@@ -20,7 +20,8 @@ Every open-source library, model and image used (CamHack rule).
 - 3D models of the coxed eight and the rower with its stroke animation (assets/models/eight.glb, rower.glb).
 - Seagull, buoys, floating leaves and lily pads, and the drawn eight used when WebGL is unavailable: drawn in code
   (race-real/; gull, leaves and pads after pulfrich_canal/, buoy lines and water look from pulfrich_towpath_v2/).
-- Race commentary lines (race-real/commentary.json), read by the browser's own speech voice.
+- Race commentary lines (race-real/commentary.json) and their recordings (commentary_mp3/*.mp3).
+  Recording source: TODO (which text-to-speech voice or tool, and its licence).
 - Object-boat physics engine (physics/), the object scanner's outline finding and asymmetry test (scan/).
 - Ready-made object boats' 3D models (assets/objects/pen.glb, candy_cane.glb; made in Blender)
   and their pictures (assets/objects/*.png, rendered from the models).

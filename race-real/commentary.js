@@ -1,13 +1,16 @@
-// Live race commentary for race-real/: a TV commentator (British voice through speechSynthesis, free, offline)
-// reading pre-written lines from commentary.json, one list per event. Lines are shuffled per event and none
-// repeats until that event's list is used up.
+// Live race commentary for race-real/: a TV commentator playing recorded clips (commentary_mp3/, listed with
+// their text in commentary_mp3/manifest.json, one list per event; the lines are those of commentary.json).
+// A clip that can't be loaded or played, or every line if the manifest is missing, is read by the browser's own
+// British voice (speechSynthesis) instead. Lines are shuffled per event and none repeats until that event's list
+// is used up.
 //
 // One voice at a time. Lines never overlap:
 //   - Several events at the same moment: only the most important one is kept (one waiting slot).
 //   - While a line is being read, a less or equally important event is dropped (live commentary moves on); a more
-//     important one cancels it, and is only spoken once the speech engine has really gone quiet (Chrome keeps
-//     talking for a moment after cancel(), which made two voices overlap).
-//   - The engine's own state (speechSynthesis.speaking / .pending) is checked too, in case an "end" event is lost.
+//     important one cancels it, and is only spoken once the clip or speech engine has really gone quiet (Chrome
+//     keeps talking for a moment after speechSynthesis.cancel(), which made two voices overlap).
+//   - The clip's and the engine's own state (paused/ended, speaking/pending) are checked too, in case an "end"
+//     event is lost.
 // Each event also has its own cool-down, so a long scrape along the bank isn't called out every second.
 //
 // Usage: const c = createCommentary({ onLine: (line) => showSubtitle(line) }); c.say('hit_bank'); c.reset();
@@ -25,19 +28,45 @@ const COOLDOWN_S = { hit_bank: 4, hit_buoys: 4, crash_oxford: 6, stuck_bank: 8, 
 const PUMP_MS = 60;          // how often a waiting line checks whether the voice is free
 const STALE_S = 2.5;         // a waiting line older than this is no longer news: dropped (except results)
 const MAX_LINE_S = 12;       // safety: treat a line as finished after this long even if no "end" event came
+const CLIP_VOLUME = 1;
 
-export function createCommentary({ onLine = null, url = new URL('./commentary.json', import.meta.url) } = {}) {
-  let lines = {};
+export function createCommentary({
+  onLine = null,
+  manifestUrl = new URL('../commentary_mp3/manifest.json', import.meta.url),
+  url = new URL('./commentary.json', import.meta.url),     // text only: used when the manifest can't be loaded
+} = {}) {
+  let lines = {};                  // event -> [{ text, audio (HTMLAudioElement or null) }]
   const bags = {};                 // event -> remaining shuffled lines
   const lastAt = {};               // event -> time last accepted (s)
   let voice = null;
   let current = null;              // { pri, startedAt } of the line being spoken
+  let playing = null;              // the clip being played, if the line is a clip
   let waiting = null;              // { event, pri, at } the one line waiting for the voice
   let cancelled = false, timer = 0, token = 0;
   const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
   const now = () => performance.now() / 1000;
 
-  fetch(url).then((r) => r.json()).then((j) => { lines = j; }).catch(() => {});
+  // Every clip is created and preloaded once here (nothing is allocated when a line is played).
+  fetch(manifestUrl).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((m) => {
+    const out = {};
+    for (const event in m) {
+      out[event] = m[event].map(({ file, text }) => {
+        let audio = null;
+        if (file && typeof Audio !== 'undefined') {
+          audio = new Audio(new URL(file, manifestUrl).href);
+          audio.preload = 'auto'; audio.volume = CLIP_VOLUME;
+        }
+        return { text, audio };
+      });
+    }
+    lines = out;
+  }).catch(() =>
+    fetch(url).then((r) => r.json()).then((j) => {
+      const out = {};
+      for (const event in j) out[event] = j[event].map((text) => ({ text, audio: null }));
+      lines = out;
+    })
+  ).catch(() => {});
 
   function pickVoice() {
     if (!synth) return;
@@ -59,25 +88,45 @@ export function createCommentary({ onLine = null, url = new URL('./commentary.js
     return bags[event].pop();
   }
 
-  const engineBusy = () => !!synth && (synth.speaking || synth.pending);
+  const engineBusy = () => (!!playing && !playing.paused && !playing.ended) || (!!synth && (synth.speaking || synth.pending));
   const isTalking = () => {
     if (current && now() - current.startedAt > MAX_LINE_S) current = null;
     return !!current || engineBusy();
   };
 
+  function speak(text, mine) {
+    if (!synth) { if (mine === token) current = null; return; }
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) u.voice = voice;
+    u.lang = 'en-GB'; u.rate = 1.07; u.pitch = 0.95;
+    u.onend = u.onerror = () => { if (mine === token) current = null; };
+    synth.speak(u);
+  }
+
   function start(w) {
     const line = next(w.event);
     if (!line) return;
     cancelled = false;
-    if (!synth) { onLine?.(line); return; }
-    const u = new SpeechSynthesisUtterance(line);
-    if (voice) u.voice = voice;
-    u.lang = 'en-GB'; u.rate = 1.07; u.pitch = 0.95;
     const mine = ++token;
     current = { pri: w.pri, startedAt: now() };
-    u.onend = u.onerror = () => { if (mine === token) current = null; };
-    synth.speak(u);
-    onLine?.(line);
+    const a = line.audio;
+    if (a && !a.error) {
+      playing = a;
+      a.onended = () => { if (mine === token) { current = null; playing = null; } };
+      // the clip can't be played (file missing, or the browser blocks it): the voice reads the line, once
+      const fallBack = () => { if (mine === token && playing === a) { playing = null; speak(line.text, mine); } };
+      a.onerror = fallBack;
+      try { a.currentTime = 0; } catch { /* not loaded yet: plays from the start anyway */ }
+      a.play().catch(fallBack);
+    } else {
+      speak(line.text, mine);
+    }
+    onLine?.(line.text);
+  }
+
+  function stopAll() {
+    if (playing) { playing.pause(); playing = null; }
+    synth?.cancel();
   }
 
   // Give the waiting line the voice as soon as it is really free; cut off a less important line first.
@@ -89,7 +138,7 @@ export function createCommentary({ onLine = null, url = new URL('./commentary.js
       if (!cancelled && current && waiting.pri > current.pri) {
         cancelled = true;
         token++; current = null;          // the cut-off line's "end" event must not count
-        synth?.cancel();
+        stopAll();
       }
       timer = setTimeout(pump, PUMP_MS);
       return;
@@ -117,7 +166,7 @@ export function createCommentary({ onLine = null, url = new URL('./commentary.js
       for (const k in lastAt) delete lastAt[k];
       waiting = null; current = null; cancelled = false; token++;
       if (timer) { clearTimeout(timer); timer = 0; }
-      synth?.cancel();
+      stopAll();
     },
     get speaking() { return isTalking(); },
   };
