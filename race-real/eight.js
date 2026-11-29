@@ -23,7 +23,8 @@ let SB0 = 0, SB1 = -1;                             // starboard: towards the cam
 function setAxes(yaw) { AX0 = Math.cos(yaw); AX1 = Math.sin(yaw); SB0 = AX1; SB1 = -AX0; }
 const HALF_L = 8.8, GUN_H = 0.24;
 const INBOARD = 1.12, OUTBOARD = 2.62, PIN_V = 0.84, PIN_H = 0.36;
-const DRIVE = 0.36, PHI_C = (52 * Math.PI) / 180, PHI_F = (-38 * Math.PI) / 180;
+export const DRIVE = 0.36;
+const PHI_C = (52 * Math.PI) / 180, PHI_F = (-38 * Math.PI) / 180;
 const U_COX = -7.25, TAU = Math.PI * 2;
 const N_HULL = 49;
 const THIGH = 0.5, SHIN = 0.5, UPPER = 0.34, FORE = 0.34, TORSO = 0.56;
@@ -31,9 +32,29 @@ const THIGH = 0.5, SHIN = 0.5, UPPER = 0.34, FORE = 0.34, TORSO = 0.56;
 // colours: skin [shadow, light], hair
 const SKINS = [['#c98f6b', '#efc3a1'], ['#b98160', '#e5b493'], ['#94624a', '#c99272'], ['#6b4532', '#9a6a50'],
   ['#c88c66', '#f0c09c'], ['#ad7656', '#dcaa86'], ['#d29a78', '#f6cdb0'], ['#7d5440', '#ab7a5e']];
+const COX_JACKET = ['#2f3d4a', '#4a5d70'];
 const HAIRS = ['#c99a55', '#3b2a1c', '#7a5230', '#161212', '#b97f44', '#2e2117', '#a07040', '#1c1612'];
+// Rounded shading: a colour pair [shadow, light] carries a pre-made gradient (.g) across a limb in local units
+// (y from -1 = the side facing the light, to +1). limb() lays it along each limb, so every arm, leg, neck and torso
+// is shaded like a cylinder, with no gradient made per frame.
+const gctx = document.createElement('canvas').getContext('2d');
+const darken = (hex, k) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
+};
+function shaded(shadow, light) {
+  const g = gctx.createLinearGradient(0, -1, 0, 1);
+  g.addColorStop(0, darken(light, 0.92));     // edge on the lit side
+  g.addColorStop(0.28, light);                // highlight
+  g.addColorStop(0.55, shadow);
+  g.addColorStop(0.88, darken(shadow, 0.72)); // core shadow
+  g.addColorStop(1, darken(shadow, 0.85));    // a little bounce light at the far edge
+  const pair = [shadow, light]; pair.g = g;
+  return pair;
+}
 // Unisuits: [shadow, light] and the far leg's [darker, shadow] (pre-made: no allocation per frame).
-const kitOf = (shadow, light, dark) => ({ c: [shadow, light], shade: [dark, shadow] });
+const kitOf = (shadow, light, dark) => ({ c: shaded(shadow, light), shade: shaded(dark, shadow) });
 const CAM_BLUE = kitOf('#3c7199', '#79aed3', '#28506c');   // Cambridge, the far side
 const PINK = kitOf('#c23d7c', '#f28dbd', '#86264f');       // Cambridge, the near side: the rowers YOU control
 const OX_BLUE = kitOf('#1f3a78', '#4467ad', '#13254f');    // Oxford dark blue (lifted a little to show on the water)
@@ -47,7 +68,9 @@ const ease = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x);
 
 const SEATS = [];
 for (let i = 1; i <= 8; i++) {
-  SEATS.push({ i, u: -5.0 + (8 - i) * 1.3, side: i % 2 === 0 ? -1 : 1, skin: SKINS[i - 1], hair: HAIRS[i - 1], cap: i === 2 || i === 5 || i === 7 });
+  const skin = shaded(SKINS[i - 1][0], SKINS[i - 1][1]);
+  SEATS.push({ i, u: -5.0 + (8 - i) * 1.3, side: i % 2 === 0 ? -1 : 1, skin, skinFar: shaded(darken(skin[0], 0.85), skin[0]),
+    hair: HAIRS[i - 1], cap: i === 2 || i === 5 || i === 7 });
 }
 // Draw order, far to near: bow first when the bow is turned away (yaw > 0), stern first when it points at us.
 const PORT_BOW = SEATS.filter((s) => s.side < 0).sort((a, b) => b.u - a.u);
@@ -100,14 +123,28 @@ function capsule(ctx, ax, ay, bx, by, ra, rb) {
   ctx.arc(bx, by, rb, ang + Math.PI, ang + TAU);
   ctx.closePath(); ctx.fill();
 }
-// Shaded limb: shadow colour full width, then a narrower light core shifted towards the light (up).
+// Shaded limb: a tapered capsule from a to b, filled with the pair's rounded-shading gradient laid across it (the
+// lit side towards the upper left of the screen). Pairs without a gradient fall back to two flat tones.
 function limb(ctx, ax, ay, bx, by, wa, wb, cols) {
   const ra = wa / 2, rb = wb / 2;
+  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1e-3;
+  const ux = dx / L, uy = dy / L, s = Math.max(ra, rb, 0.5);
+  let nx = -uy, ny = ux;
+  const f = nx * LIGHT_X + ny * LIGHT_Y > 0 ? -1 : 1;   // local -y = the lit side
+  if (cols.g) {
+    ctx.save();
+    ctx.transform(ux, uy, nx * s * f, ny * s * f, ax, ay);
+    ctx.fillStyle = cols.g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ra, ra / s, 0, Math.PI / 2, Math.PI * 1.5);
+    ctx.ellipse(L, 0, rb, rb / s, 0, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = cols[0];
   capsule(ctx, ax, ay, bx, by, ra, rb);
-  const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
-  let nx = -dy / L, ny = dx / L;
-  if (nx * LIGHT_X + ny * LIGHT_Y < 0) { nx = -nx; ny = -ny; }   // side facing the light (upper left)
+  if (f > 0) { nx = -nx; ny = -ny; }
   ctx.fillStyle = cols[1];
   capsule(ctx, ax + nx * ra * 0.28, ay + ny * ra * 0.28, bx + nx * rb * 0.28, by + ny * rb * 0.28, ra * 0.62, rb * 0.62);
 }
@@ -134,12 +171,26 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   const drops = new Float32Array(96 * 6); let dropNext = 0;     // x, y, vx, vy, age, alive
   let wakeTimer = 0;
 
+  // Where a seat's blade meets the water (screen px, unmirrored world frame) and px per metre there: from the 3D
+  // model when boats3d.js has posed it (boat.blades3d), else from the drawn boat's own oar geometry.
+  let BX = 0, BY = 0, BS = 1;
+  function bladeAt(seat, p) {
+    const b3 = boat.blades3d;
+    if (b3 && b3[(seat.i - 1) * 3 + 2] > 0) {
+      const k = (seat.i - 1) * 3;
+      BX = b3[k]; BY = b3[k + 1]; BS = (SC * cam.F) / b3[k + 2];
+      return;
+    }
+    oarGeometry(seat, p);
+    const t = PIN_H / (PIN_H - Math.min(-0.01, OG.bh));
+    P(OG.pu + (OG.bu - OG.pu) * t, OG.pv + (OG.bv - OG.pv) * t, 0);
+    BX = PX; BY = PY; BS = (SC * cam.F) / PZ;
+  }
   function catchSplash(side, n) {
     for (const seat of SEATS) {
       if (seat.side !== side) continue;
-      oarGeometry(seat, 0.02);
-      P(OG.bu, OG.bv, 0);
-      const s = (SC * cam.F) / PZ;
+      bladeAt(seat, 0.02);
+      const s = BS; PX = BX; PY = BY;
       for (let k = 0; k < n; k++) {
         const o = dropNext * 6; dropNext = (dropNext + 1) % 96;
         drops[o] = PX + (Math.random() - 0.5) * 0.3 * s; drops[o + 1] = PY;
@@ -151,16 +202,16 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   function releasePuddles(side) {
     for (const seat of SEATS) {
       if (seat.side !== side) continue;
-      oarGeometry(seat, DRIVE - 1e-4);
-      const k = PIN_H / (PIN_H - OG.bh);
-      P(OG.pu + (OG.bu - OG.pu) * k, OG.pv + (OG.bv - OG.pv) * k, 0);
+      bladeAt(seat, DRIVE - 1e-4);
       const o = pudNext * 5; pudNext = (pudNext + 1) % 48;
-      puddles[o] = PX; puddles[o + 1] = PY; puddles[o + 2] = (SC * cam.F) / PZ; puddles[o + 3] = 0; puddles[o + 4] = 1;
+      puddles[o] = BX; puddles[o + 1] = BY; puddles[o + 2] = BS; puddles[o + 3] = 0; puddles[o + 4] = 1;
     }
   }
 
   const boat = {
-    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
+    Z, X, cx: 0, yaw: 0, crew, tagX: 0, tagY: 0, blades3d: null,
+    phaseNear: WAIT, phaseFar: WAIT, bob: 0, t: 0,
+    reflColor: '#dfe3e2',   // the hull's colour in its reflection (main.js sets the 3D model's yellow)
     speedK: 1,           // 0 = still in the water (no wake or bow wave), 1 = cruising
     nearAuto: true,      // before the race: the near side rows in time with the far side
     nearRate: 0.5,       // your stroke rate (strokes/s), sets how fast the near oars move
@@ -220,12 +271,20 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
         if (wakes[o + 3] > 2.6) wakes[o + 5] = 0;
       }
     },
+    // Everything: water effects, the drawn boat, splashes (used when the 3D models are not available).
     draw(ctx) {
+      boat.drawWater(ctx);
+      drawEight(ctx, sheerN, sheerF, midN, waterN);
+      boat.drawDrops(ctx);
+    },
+    // On the water, under the boat: its shadow and reflection, wake, bow wave, puddles left by the blades.
+    drawWater(ctx) {
       B = boat; setAxes(boat.yaw);
       drawWater(ctx, puddles, wakes, refl, waterN, waterF);
-      drawEight(ctx, sheerN, sheerF, midN, waterN);
       P(tagU, 0.3, 1.45); boat.tagX = PX; boat.tagY = PY;   // above the crew, for main.js's tag
-      // splash droplets on top
+    },
+    // Splash droplets, in front of everything.
+    drawDrops(ctx) {
       ctx.fillStyle = '#eef7ff';
       for (let o = 0; o < drops.length; o += 6) {
         if (!drops[o + 5]) continue;
@@ -237,6 +296,10 @@ export function createEight({ Z, X = 0, crew = CREWS.cambridge, tagU = 0 }) {
   };
   return boat;
 }
+
+// Bands of the near topsides between the gunwale and the waterline (shared scratch: boats are drawn one at a time).
+const BAND_A = new Float32Array(N_HULL * 2), BAND_B = new Float32Array(N_HULL * 2);
+const TOPSIDE = ['#f7f8f5', '#e6e9e5', '#d0d5d2', '#a9b4b6'];   // light at the gunwale, the water's blue near the waterline
 
 function outline(arr, vk, h) {
   for (let i = 0; i < N_HULL; i++) {
@@ -287,7 +350,7 @@ function drawWater(ctx, puddles, wakes, refl, waterN, waterF) {
     const u = -HALF_L + (i * 2 * HALF_L) / (N_HULL - 1);
     P(u, halfBeam(u), -GUN_H * 0.95); refl[2 * i] = PX; refl[2 * i + 1] = PY;
   }
-  ctx.globalAlpha = 0.25; ctx.fillStyle = '#dfe3e2';
+  ctx.globalAlpha = 0.25; ctx.fillStyle = B.reflColor;
   band(ctx, waterN, refl); ctx.fill();
   ctx.globalAlpha = 1;
   // bow wave (only when moving)
@@ -375,106 +438,181 @@ function drawOar(ctx, seat, p) {
   }
 }
 
+// A muscle on a limb: a capsule from t0 to t1 along a -> b (boat frame, at side v), pushed `off` metres off the bone
+// to the side picked by `pick` (+1: towards the bow = behind a shin; +2: upwards = on top of a thigh or arm).
+function bulge(ctx, au, ah, bu, bh, v, t0, t1, off, wa, wb, cols, pick) {
+  const du = bu - au, dh = bh - ah, L = Math.hypot(du, dh) || 1;
+  let nu = -dh / L, nh = du / L;
+  if ((pick === 1 && nu < 0) || (pick === 2 && nh < 0)) { nu = -nu; nh = -nh; }
+  P(au + du * t0 + nu * off, v, ah + dh * t0 + nh * off); const x0 = PX, y0 = PY;
+  P(au + du * t1 + nu * off, v, ah + dh * t1 + nh * off);
+  limb(ctx, x0, y0, PX, PY, px(wa), px(wb), cols);
+}
+
+// One leg (leg = -1 far, +1 near): shin with calf, thigh with quad, knee cap, unisuit over the upper thigh, sock, shoe.
+function drawLeg(ctx, seat, leg, set, hipU, hipH, kneeU, kneeH, ankleU, ankleH) {
+  const v = leg * 0.1, cols = leg < 0 ? seat.skinFar : seat.skin;
+  P(hipU, v, hipH); const hx = PX, hy = PY;
+  P(kneeU, v, kneeH); const kx = PX, ky = PY;
+  P(ankleU, v, ankleH); const ax = PX, ay = PY; const wA = px(0.065);
+  limb(ctx, kx, ky, ax, ay, px(0.1), wA, cols);                                          // shin
+  bulge(ctx, kneeU, kneeH, ankleU, ankleH, v, 0.12, 0.5, 0.03, 0.1, 0.07, cols, 1);     // calf
+  limb(ctx, hx, hy, kx, ky, px(0.17), px(0.11), cols);                                   // thigh
+  bulge(ctx, hipU, hipH, kneeU, kneeH, v, 0.2, 0.8, 0.025, 0.15, 0.11, cols, 2);        // quad
+  P(kneeU, v, kneeH + 0.01);
+  ctx.fillStyle = cols[1]; ctx.beginPath(); ctx.arc(PX, PY, px(0.045), 0, TAU); ctx.fill(); // knee cap
+  limb(ctx, hx, hy, hx + (kx - hx) * 0.55, hy + (ky - hy) * 0.55, px(0.18), px(0.15), leg < 0 ? set.shade : set.c);
+  // sock and shoe in the foot stretcher
+  ctx.fillStyle = '#f4f4f2'; capsule(ctx, ax + (kx - ax) * 0.12, ay + (ky - ay) * 0.12, ax, ay, wA * 0.55, wA * 0.55);
+  P(ankleU - 0.17, v, ankleH + 0.05);
+  ctx.fillStyle = '#25272c'; capsule(ctx, ax, ay, PX, PY, wA * 0.62, wA * 0.42);
+}
+
+const TX = new Float32Array(8), TY = new Float32Array(8);   // the torso outline on screen (scratch)
 function drawRower(ctx, seat, p) {
   const sl = slide(p), skin = seat.skin;
   const set = seat.side > 0 ? B.crew.near : B.crew.far, kit = set.c;
   const lean = ((24 * Math.PI) / 180) * (1 - sl) - ((20 * Math.PI) / 180) * sl;
+  const sinL = Math.sin(lean), cosL = Math.cos(lean);
   const ankleU = seat.u - 0.22, ankleH = 0.16;
   const hipU = seat.u + 0.15 + 0.62 * sl, hipH = 0.30;
-  const shU = hipU - TORSO * Math.sin(lean), shH = hipH + TORSO * Math.cos(lean);
-  const neckU = shU - 0.08 * Math.sin(lean), neckH = shH + 0.08 * Math.cos(lean);
+  // spine: up the torso is (-sinL, cosL); the back faces (cosL, sinL). The lower back rounds a little at the catch.
+  const round = 0.045 * Math.max(0, lean / 0.42);
+  const midU = hipU - 0.3 * sinL + round * cosL, midH = hipH + 0.3 * cosL + round * sinL;
+  const shU = hipU - TORSO * sinL, shH = hipH + TORSO * cosL;
+  const neckU = shU - 0.08 * sinL, neckH = shH + 0.08 * cosL;
   const headU = shU - 0.24 * Math.sin(lean - 0.12), headH = shH + 0.24 * Math.cos(lean - 0.12);
   oarGeometry(seat, p);
   const hu = OG.hu, hv = OG.hv, hh = OG.hh;
   ik2(hipU, hipH, ankleU, ankleH, THIGH, SHIN, 1);
   const kneeU = KU, kneeH = KH;
 
-  // legs: far (port) leg, then near leg; unisuit covers the upper thigh
-  for (let leg = -1; leg <= 1; leg += 2) {
-    const v = leg * 0.1;
-    P(hipU, v, hipH); const hx = PX, hy = PY; const wT = px(0.17);
-    P(kneeU, v, kneeH); const kx = PX, ky = PY; const wK = px(0.11);
-    P(ankleU, v, ankleH); const ax = PX, ay = PY; const wA = px(0.07);
-    const cols = leg < 0 ? [skin[0], skin[0]] : skin;
-    limb(ctx, kx, ky, ax, ay, wK, wA, cols);                                   // shin
-    limb(ctx, hx, hy, kx, ky, wT, wK, cols);                                   // thigh
-    limb(ctx, hx, hy, hx + (kx - hx) * 0.6, hy + (ky - hy) * 0.6, wT * 1.04, wT * 0.86, leg < 0 ? set.shade : kit);
-    // sock and shoe at the foot stretcher
-    ctx.fillStyle = '#f4f4f2'; capsule(ctx, ax + (kx - ax) * 0.12, ay + (ky - ay) * 0.12, ax, ay, wA * 0.55, wA * 0.55);
-    P(ankleU - 0.16, v, ankleH - 0.06);
-    ctx.fillStyle = '#2b2d33'; capsule(ctx, ax, ay, PX, PY, wA * 0.6, wA * 0.45);
-  }
+  // shadow on the cockpit floor, the sliding seat, the foot stretcher
+  P(hipU - 0.3, 0, 0.17);
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(PX, PY, px(0.55), px(0.07), 0, 0, TAU); ctx.fill();
+  P(hipU - 0.12, 0, 0.24); const s0x = PX, s0y = PY;
+  P(hipU + 0.2, 0, 0.24);
+  ctx.strokeStyle = '#1a1c1f'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, px(0.06));
+  ctx.beginPath(); ctx.moveTo(s0x, s0y); ctx.lineTo(PX, PY); ctx.stroke();
+  P(ankleU + 0.04, 0, 0.09); const f0x = PX, f0y = PY;
+  P(ankleU - 0.14, 0, 0.34);
+  ctx.strokeStyle = '#54595f'; ctx.lineWidth = Math.max(1, px(0.07));
+  ctx.beginPath(); ctx.moveTo(f0x, f0y); ctx.lineTo(PX, PY); ctx.stroke();
 
-  // far arm (port shoulder), torso, head, near arm
+  drawLeg(ctx, seat, -1, set, hipU, hipH, kneeU, kneeH, ankleU, ankleH);   // far (port) leg, behind the body
+
+  // far arm (port shoulder), then seat-bottom, torso, neck and head, then the near arm
   for (let pass = 0; pass < 2; pass++) {
     const sv = pass === 0 ? -0.2 : 0.2;
     if (pass === 1) {
-      // torso: unisuit, slightly wider at the chest
-      P(hipU, 0, hipH); const hx = PX, hy = PY; const wH = px(0.27);
-      P(shU, 0, shH); const sx = PX, sy = PY; const wS = px(0.31);
-      limb(ctx, hx, hy, sx, sy, wH, wS, kit);
-      // chest: a second, shorter mass high on the front of the torso (towards the stern)
-      P(hipU - 0.06, 0, hipH + 0.22); const c0x = PX, c0y = PY;
-      P(shU - 0.07 * Math.cos(lean), 0, shH - 0.05); const c1x = PX, c1y = PY;
-      limb(ctx, c0x, c0y, c1x, c1y, px(0.2), px(0.24), kit);
-      // white side panel
-      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = Math.max(1, px(0.03));
-      ctx.beginPath(); ctx.moveTo(hx + (sx - hx) * 0.15, hy + (sy - hy) * 0.15); ctx.lineTo(hx + (sx - hx) * 0.85, hy + (sy - hy) * 0.85); ctx.stroke();
+      // glutes on the seat
+      P(hipU + 0.04, 0, hipH - 0.02);
+      ctx.fillStyle = kit[0]; ctx.beginPath(); ctx.arc(PX, PY, px(0.13), 0, TAU); ctx.fill();
+      // torso: an outline around the curved spine (back towards the bow, chest towards the stern), filled with
+      // the kit's rounded shading laid across the torso
+      P(hipU + 0.13 * cosL, 0, hipH - 0.03 + 0.13 * sinL); TX[0] = PX; TY[0] = PY;                    // back of the hip
+      P(midU + 0.12 * cosL, 0, midH + 0.12 * sinL); TX[1] = PX; TY[1] = PY;                            // lower back
+      P(shU + 0.1 * cosL - 0.02 * sinL, 0, shH + 0.1 * sinL + 0.02 * cosL); TX[2] = PX; TY[2] = PY;   // upper back
+      P(shU - 0.05 * sinL, 0, shH + 0.06 * cosL); TX[3] = PX; TY[3] = PY;                              // top of the shoulder
+      P(shU - 0.11 * cosL + 0.06 * sinL, 0, shH - 0.11 * sinL - 0.06 * cosL); TX[4] = PX; TY[4] = PY; // chest
+      P(hipU - 0.4 * sinL - 0.14 * cosL, 0, hipH + 0.4 * cosL - 0.14 * sinL); TX[5] = PX; TY[5] = PY; // ribs
+      P(hipU - 0.18 * sinL - 0.11 * cosL, 0, hipH + 0.18 * cosL - 0.11 * sinL); TX[6] = PX; TY[6] = PY; // belly
+      P(hipU - 0.1 * cosL, 0, hipH - 0.02 - 0.1 * sinL); TX[7] = PX; TY[7] = PY;                      // front of the hip
+      P(hipU, 0, hipH); const ox = PX, oy = PY;
+      P(shU, 0, shH);
+      {
+        const dx = PX - ox, dy = PY - oy, L = Math.hypot(dx, dy) || 1e-3, ux = dx / L, uy = dy / L;
+        const nx = -uy, ny = ux, f = nx * LIGHT_X + ny * LIGHT_Y > 0 ? -1 : 1, th = Math.max(1, px(0.15)) * f;
+        ctx.save();
+        ctx.transform(ux, uy, nx * th, ny * th, ox, oy);
+        ctx.fillStyle = kit.g;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const qx = TX[i] - ox, qy = TY[i] - oy;
+          const lx = qx * ux + qy * uy, ly = (qx * nx + qy * ny) / th;
+          i ? ctx.lineTo(lx, ly) : ctx.moveTo(lx, ly);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      drawLeg(ctx, seat, 1, set, hipU, hipH, kneeU, kneeH, ankleU, ankleH);   // near leg, in front of the torso's side
+      // white side panel down the unisuit
+      P(hipU + 0.02 * cosL, 0, hipH + 0.05); const p0x = PX, p0y = PY;
+      P(midU + 0.03 * cosL, 0, midH); const p1x = PX, p1y = PY;
+      P(shU + 0.02 * cosL - 0.06 * sinL, 0, shH - 0.06 * cosL);
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, px(0.028)); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.quadraticCurveTo(p1x, p1y, PX, PY); ctx.stroke();
       // neck and head
+      P(shU, 0, shH); const sx = PX, sy = PY;
       P(neckU, 0, neckH); const nx = PX, ny = PY;
       P(headU, 0, headH); const cx = PX, cy = PY; const r = px(0.11);
-      limb(ctx, sx, sy, nx, ny, px(0.12), px(0.11), skin);
+      limb(ctx, sx, sy, nx, ny, px(0.13), px(0.11), skin);
       drawHead(ctx, seat, cx, cy, r, headU, headH);
     }
-    // arm: shoulder -> elbow -> hand at the handle (elbows bend down and out)
-    const hand = sv * 0.25;
-    P(shU, sv, shH - 0.03); const ax = PX, ay = PY;
-    ik2(shU, shH - 0.03, hu + 0.02, hh, UPPER, FORE, -1);
-    P(KU, sv * 1.25, KH); const ex = PX, ey = PY;
+    // arm: shoulder -> elbow -> fist on the handle (elbows bend down and out); muscles on both bones
+    const hand = sv * 0.25, cols = pass === 0 ? seat.skinFar : skin;
+    const aU = shU + 0.01 * cosL, aH = shH - 0.04;
+    P(aU, sv, aH); const ax = PX, ay = PY;
+    ik2(aU, aH, hu + 0.02, hh, UPPER, FORE, -1);
+    const eU = KU, eH = KH;
+    P(eU, sv * 1.25, eH); const ex = PX, ey = PY;
     P(hu, hv + hand, hh); const wx = PX, wy = PY;
-    const cols = pass === 0 ? [skin[0], skin[0]] : skin;
-    limb(ctx, ax, ay, ex, ey, px(0.10), px(0.08), cols);
-    limb(ctx, ex, ey, wx, wy, px(0.08), px(0.06), cols);
-    ctx.fillStyle = skin[pass]; ctx.beginPath(); ctx.arc(wx, wy, Math.max(1, px(0.045)), 0, TAU); ctx.fill();
-    if (pass === 0) {
-      // sleeve of the unisuit over the far shoulder
-      ctx.fillStyle = kit[0]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
-    } else {
-      ctx.fillStyle = kit[1]; ctx.beginPath(); ctx.arc(ax, ay, px(0.07), 0, TAU); ctx.fill();
-    }
+    limb(ctx, ax, ay, ex, ey, px(0.095), px(0.075), cols);
+    bulge(ctx, aU, aH, eU, eH, sv * 1.1, 0.25, 0.75, 0.012, 0.09, 0.075, cols, 2);           // biceps / triceps
+    limb(ctx, ex, ey, wx, wy, px(0.08), px(0.055), cols);
+    bulge(ctx, eU, eH, hu, hh, sv * 1.2, 0.05, 0.4, 0.012, 0.08, 0.065, cols, 2);            // forearm
+    // fist round the handle, knuckles towards the stern
+    ctx.fillStyle = cols[0]; ctx.beginPath(); ctx.ellipse(wx, wy, Math.max(1, px(0.05)), Math.max(1, px(0.042)), 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = cols[1]; ctx.beginPath(); ctx.ellipse(wx, wy - px(0.012), Math.max(1, px(0.032)), Math.max(1, px(0.025)), 0, 0, TAU); ctx.fill();
+    // short sleeve of the unisuit over the shoulder
+    ctx.fillStyle = kit[pass]; ctx.beginPath(); ctx.arc(ax, ay, px(0.072), 0, TAU); ctx.fill();
   }
 }
 
 function drawHead(ctx, seat, cx, cy, r, headU, headH) {
-  // facing direction on screen: towards the stern
+  // facing direction on screen: towards the stern; "down" on screen for the jaw
   P(headU - 0.3, 0, headH);
   let fx = PX - cx, fy = PY - cy; const n = Math.hypot(fx, fy) || 1; fx /= n; fy /= n;
   const skin = seat.skin;
-  ctx.fillStyle = skin[0]; ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.95, r * 1.12, 0, 0, TAU); ctx.fill();
-  ctx.fillStyle = skin[1]; ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.18, cy - r * 0.1, r * 0.72, r * 0.9, 0, 0, TAU); ctx.fill();
+  // skull, lit face, jaw and chin, nose
+  ctx.fillStyle = skin[0]; ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.95, r * 1.1, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = skin[1]; ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.2, cy - r * 0.08, r * 0.72, r * 0.88, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = skin[0]; ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.38, cy + r * 0.62, r * 0.48, r * 0.32, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = skin[1]; ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.42, cy + r * 0.55, r * 0.38, r * 0.24, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = skin[0];
+  ctx.beginPath(); ctx.moveTo(cx + fx * r * 0.82, cy - r * 0.08); ctx.lineTo(cx + fx * r * 1.12, cy + r * 0.2);
+  ctx.lineTo(cx + fx * r * 0.82, cy + r * 0.26); ctx.closePath(); ctx.fill();
   // hair or cap on the back and top of the head
   if (seat.cap) {
-    ctx.fillStyle = '#f2f2f0';
-    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.1, cy - r * 0.35, r * 1.0, r * 0.78, 0, Math.PI, TAU); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(cx + fx * r * 0.45, cy - r * 0.45); ctx.lineTo(cx + fx * r * 1.45, cy - r * 0.3); ctx.lineTo(cx + fx * r * 0.45, cy - r * 0.2); ctx.fill();
+    ctx.fillStyle = '#e9e9e6';
+    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.1, cy - r * 0.35, r * 1.02, r * 0.8, 0, Math.PI, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.25, cy - r * 0.55, r * 0.55, r * 0.35, 0, Math.PI, TAU); ctx.fill();
+    ctx.fillStyle = '#d9d9d5';
+    ctx.beginPath(); ctx.moveTo(cx + fx * r * 0.45, cy - r * 0.45); ctx.lineTo(cx + fx * r * 1.5, cy - r * 0.28); ctx.lineTo(cx + fx * r * 0.45, cy - r * 0.18); ctx.fill();
   } else {
     ctx.fillStyle = seat.hair;
-    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.28, cy - r * 0.28, r * 0.9, r * 0.85, 0, Math.PI * 0.75, Math.PI * 2.05); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.28, cy - r * 0.28, r * 0.92, r * 0.88, 0, Math.PI * 0.75, Math.PI * 2.05); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.2, cy - r * 0.62, r * 0.45, r * 0.22, 0, 0, TAU); ctx.fill();
   }
   // ear
   ctx.fillStyle = skin[0]; ctx.beginPath(); ctx.ellipse(cx - fx * r * 0.18, cy + r * 0.05, r * 0.16, r * 0.24, 0, 0, TAU); ctx.fill();
-  // sports sunglasses
+  // wrap-around sports sunglasses with a glint
   ctx.fillStyle = '#121418';
-  ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.55, cy - r * 0.12, r * 0.48, r * 0.17, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.58, cy - r * 0.1, r * 0.48, r * 0.17, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(150,200,255,0.55)';
+  ctx.beginPath(); ctx.ellipse(cx + fx * r * 0.66, cy - r * 0.15, r * 0.2, r * 0.05, 0, 0, TAU); ctx.fill();
   ctx.strokeStyle = '#121418'; ctx.lineWidth = Math.max(0.8, r * 0.08);
-  ctx.beginPath(); ctx.moveTo(cx + fx * r * 0.2, cy - r * 0.12); ctx.lineTo(cx - fx * r * 0.2, cy - r * 0.05); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx + fx * r * 0.2, cy - r * 0.1); ctx.lineTo(cx - fx * r * 0.2, cy - r * 0.04); ctx.stroke();
 }
 
 function drawCox(ctx) {
   // sits low in the stern, facing the bow
   P(U_COX, 0, 0.14); const hx = PX, hy = PY;
   P(U_COX + 0.08, 0, 0.56); const sx = PX, sy = PY;
-  limb(ctx, hx, hy, sx, sy, px(0.32), px(0.34), ['#2f3d4a', '#4a5d70']);    // cox jacket
+  limb(ctx, hx, hy, sx, sy, px(0.32), px(0.34), COX_JACKET);    // cox jacket
   P(U_COX + 0.1, 0, 0.8); const cx = PX, cy = PY, r = px(0.11);
   ctx.fillStyle = '#b98160'; ctx.beginPath(); ctx.ellipse(cx, cy, r * 0.95, r * 1.1, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = '#1f2a36';                                                   // cap, peak towards the bow
@@ -505,18 +643,36 @@ function drawEight(ctx, sheerN, sheerF, midN, waterN) {
   ctx.strokeStyle = '#c9c9c4'; ctx.lineWidth = Math.max(1, px(0.025));
   P(5.3, halfBeam(5.3), GUN_H + 0.01); ctx.beginPath(); ctx.moveTo(PX, PY);
   P(5.7, 0, GUN_H + 0.07); ctx.lineTo(PX, PY); P(5.3, -halfBeam(5.3), GUN_H + 0.01); ctx.lineTo(PX, PY); ctx.stroke();
+  // inside the cockpit: a rib (frame) between seats and the twin slide rails under each seat
+  ctx.lineCap = 'butt';
+  for (const seat of SEATS) {
+    const ur = seat.u + 0.95, b = halfBeam(ur) * 0.95;
+    P(ur, -b, GUN_H - 0.02); const r0x = PX, r0y = PY;
+    P(ur, b, GUN_H - 0.02);
+    ctx.strokeStyle = '#34383d'; ctx.lineWidth = Math.max(1, px(0.035));
+    ctx.beginPath(); ctx.moveTo(r0x, r0y); ctx.lineTo(PX, PY); ctx.stroke();
+    ctx.strokeStyle = '#5d636a'; ctx.lineWidth = Math.max(1, px(0.015));
+    for (let k = -1; k <= 1; k += 2) {
+      P(seat.u - 0.05, k * 0.08, 0.2); ctx.beginPath(); ctx.moveTo(PX, PY);
+      P(seat.u + 0.85, k * 0.08, 0.2); ctx.lineTo(PX, PY); ctx.stroke();
+    }
+  }
 
   for (const seat of bowAway ? PEOPLE_BOW : PEOPLE_STERN) drawRower(ctx, seat, phaseOf(seat));
   drawCox(ctx);
 
-  // near topsides: white hull, lighter upper band, shaded lower band, dark waterline
+  // near topsides: white hull shaded in four bands as it curves under (the lowest picks up the water's blue)
   for (let i = 0; i < N_HULL; i++) {
-    const u = -HALF_L + (i * 2 * HALF_L) / (N_HULL - 1);
-    P(u, halfBeam(u) * 0.98, GUN_H * 0.45); midN[2 * i] = PX; midN[2 * i + 1] = PY;
+    const u = -HALF_L + (i * 2 * HALF_L) / (N_HULL - 1), b = halfBeam(u);
+    P(u, b * 0.995, GUN_H * 0.72); BAND_A[2 * i] = PX; BAND_A[2 * i + 1] = PY;
+    P(u, b * 0.98, GUN_H * 0.45); midN[2 * i] = PX; midN[2 * i + 1] = PY;
+    P(u, b * 0.95, GUN_H * 0.2); BAND_B[2 * i] = PX; BAND_B[2 * i + 1] = PY;
   }
   outline(waterN, 0.9, 0);
-  ctx.fillStyle = '#b4b6b2'; band(ctx, midN, waterN); ctx.fill();
-  ctx.fillStyle = '#eceeeb'; band(ctx, sheerN, midN); ctx.fill();
+  ctx.fillStyle = TOPSIDE[3]; band(ctx, BAND_B, waterN); ctx.fill();
+  ctx.fillStyle = TOPSIDE[2]; band(ctx, midN, BAND_B); ctx.fill();
+  ctx.fillStyle = TOPSIDE[1]; band(ctx, BAND_A, midN); ctx.fill();
+  ctx.fillStyle = TOPSIDE[0]; band(ctx, sheerN, BAND_A); ctx.fill();
   // saxboard / gunwale line and a Cambridge-blue sheer stripe
   ctx.lineCap = 'butt';
   ctx.strokeStyle = '#3a3f44'; ctx.lineWidth = Math.max(1, px(0.02));

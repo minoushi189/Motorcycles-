@@ -9,6 +9,8 @@ therefore its depth, to dodge hazards at different depths and beat Oxford's hove
 
 ## Hard rules
 - Plain JavaScript ES modules + HTML Canvas 2D. No build step, no frameworks, no paid APIs, no runtime network.
+- Exception: race-real/ (its 3D boats and rowers, race-real/boats3d.js) may use three.js r186, of which only the files
+  it needs are vendored in vendor/three-r186/ (MIT). Nothing else imports it.
 - Hosted as static files (GitHub Pages or python3 -m http.server). Libraries/models saved in the repo.
 - SMOOTH MOTION IS EVERYTHING: requestAnimationFrame, time-based motion via shared/loop.js, no per-frame allocations in hot paths,
   no heavy effects. Any dropped frame breaks the 3D. stats.slowFrames must stay at 0 in normal play. Never teleport an

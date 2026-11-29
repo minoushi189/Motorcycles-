@@ -1,0 +1,137 @@
+{
+  "race_start": [
+    "And they're off! Cambridge and Oxford away cleanly from the start.",
+    "Go! The Boat Race is under way, and what a morning for it.",
+    "They're away! Two crews, one river, and absolutely no love lost.",
+    "And the umpire drops the flag. We are racing!"
+  ],
+  "good_start": [
+    "A lovely clean start from Cambridge, the blades going in together.",
+    "Cambridge settle into their rhythm very nicely indeed.",
+    "That's a tidy opening from Cambridge. Very composed."
+  ],
+  "hit_bank": [
+    "Oh dear! Cambridge have clipped the bank!",
+    "Cambridge into the bank! That will cost them dearly.",
+    "Ooh, that's the towpath! Cambridge have strayed far too close to the bank.",
+    "Blades in the reeds for Cambridge! The cox will not be happy.",
+    "Cambridge have run aground on the bank. What a mess!"
+  ],
+  "hit_buoys": [
+    "Cambridge have drifted into the buoys!",
+    "That's the buoy line! Cambridge have wandered right out of their water.",
+    "A clatter of blades on the buoys, and Cambridge lose all their speed.",
+    "Cambridge steering straight into the marker buoys. Oh, that is costly."
+  ],
+  "stuck_bank": [
+    "Cambridge are still scraping along the bank. They need to straighten up!",
+    "They can't get off the bank! Every second here is lost.",
+    "Cambridge are grinding along the towpath. Someone fetch a map!"
+  ],
+  "many_bumps": [
+    "That's another collision for Cambridge. This is becoming a habit.",
+    "Cambridge are making very heavy weather of the steering today.",
+    "Another one! Cambridge seem to be touring every bank on the river."
+  ],
+  "recovered": [
+    "And Cambridge are back up to full pace. A good recovery.",
+    "Cambridge have found their speed again after that scare.",
+    "Full speed restored for Cambridge. They're back in this race."
+  ],
+  "crash_oxford": [
+    "Contact! Cambridge have rowed straight into Oxford!",
+    "Oh, the blades are clashing! Cambridge and Oxford have collided!",
+    "Cambridge barging Oxford out of the way. The umpire is watching closely.",
+    "A clash of oars! Neither crew wanted that, and it costs Cambridge a little speed.",
+    "Cambridge leaning on Oxford there. That is not in the rule book."
+  ],
+  "alongside": [
+    "It's neck and neck! Nothing to choose between them.",
+    "They're level! Bow ball for bow ball, this is a proper race.",
+    "Side by side down the river. You could throw a blanket over the two boats."
+  ],
+  "cambridge_lead": [
+    "Cambridge edge into the lead!",
+    "And Cambridge have their nose in front!",
+    "Cambridge go ahead! The light blue crowd on the towpath are on their feet.",
+    "That's the lead to Cambridge. Can they hold it?"
+  ],
+  "oxford_lead": [
+    "Oxford take the lead!",
+    "Oxford have pushed ahead, and Cambridge must respond.",
+    "The dark blues are in front now. Cambridge have work to do.",
+    "Oxford go ahead! A big moment in this race."
+  ],
+  "cambridge_pull_away": [
+    "Cambridge are pulling clear. Open water is appearing.",
+    "Cambridge stretching their lead with every stroke.",
+    "This is a commanding row from Cambridge. Oxford are fading."
+  ],
+  "oxford_pull_away": [
+    "Oxford are getting away from Cambridge here.",
+    "The gap is growing. Oxford are rowing away from them.",
+    "Oxford stretching out their lead. Cambridge need something special."
+  ],
+  "catching_up": [
+    "Cambridge are coming back at them! The gap is closing.",
+    "Here come Cambridge! They're eating into Oxford's lead.",
+    "Cambridge are reeling Oxford in, stroke by stroke.",
+    "Oxford can hear them coming now. Cambridge are closing fast."
+  ],
+  "oxford_closing": [
+    "Oxford are closing the gap! Cambridge can't relax.",
+    "The dark blues are coming back into this.",
+    "Oxford are chipping away at Cambridge's lead."
+  ],
+  "drifting_in": [
+    "Cambridge are drifting towards the bank. They need to correct that.",
+    "The bow is swinging in towards the towpath. Careful, Cambridge!",
+    "Cambridge's line is wandering towards the bank."
+  ],
+  "drifting_out": [
+    "Cambridge are steering out towards Oxford's water.",
+    "Cambridge are pulling wide towards the buoys.",
+    "The bow is swinging out. Cambridge are off their line."
+  ],
+  "straight_rowing": [
+    "Beautifully straight from Cambridge. Not an inch wasted.",
+    "Cambridge holding a perfect line down the river.",
+    "Superb steering. Cambridge are rowing as if on rails.",
+    "That is textbook rowing from Cambridge. Dead straight."
+  ],
+  "halfway": [
+    "We're at the halfway mark.",
+    "Halfway down the course, and everything still to play for.",
+    "Past the halfway point. Now it gets painful."
+  ],
+  "final_stretch": [
+    "Into the final stretch! Fifty metres to go!",
+    "Here comes the finish line! Everything they've got now!",
+    "The last push! Lungs burning, legs screaming!"
+  ],
+  "close_finish": [
+    "This is going to be desperately close!",
+    "It's going to be a photo finish!",
+    "Who wants it more? There's nothing in it!"
+  ],
+  "win_big": [
+    "Cambridge win, and win easily! A dominant performance.",
+    "Cambridge cross the line well clear. A masterclass.",
+    "It's Cambridge, by a distance! Oxford were simply outclassed."
+  ],
+  "win_close": [
+    "Cambridge win! By the narrowest of margins!",
+    "Cambridge just hold on! What a finish!",
+    "Cambridge take it by a whisker! Unbelievable racing!"
+  ],
+  "lose_close": [
+    "Oxford win, but only just! So close for Cambridge.",
+    "Oxford take it by a fraction! Heartbreak for Cambridge.",
+    "Oxford hold on! Cambridge will be wondering about those bumps."
+  ],
+  "lose_big": [
+    "Oxford win comfortably. A day to forget for Cambridge.",
+    "It's Oxford, by a distance. Cambridge never really found their line.",
+    "Oxford cruise home. Cambridge will need a long talk with their steering."
+  ]
+}
