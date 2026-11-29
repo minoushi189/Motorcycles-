@@ -10,6 +10,13 @@
 //     c = YOLO confidence, vx = horizontal velocity (px/s, + = right), all in pixels of the W x H camera frame.
 //   {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes, settings} at 1 Hz (seen = broomhead tracked).
 // No strokes yet: they come once the calibration (README) has fixed the stroke detector and the power curve.
+//
+// Orientation: with screen auto-rotate off, a phone held sideways still films upright (portrait) frames with the scene
+// turned 90 degrees, so a horizontal sweep would run along the frame's y. Each frame is rotated by `rot` before the
+// model sees it, so the detector and tracker always work on an upright landscape picture (W, H and every coordinate in
+// the messages are in that rotated frame). For portrait frames the page tries 90 and 270 for the first frames and keeps
+// whichever the broomhead is detected more confidently in (upside down, the bristles point up, unlike the training
+// footage); the Rotate button overrides it (0, 90, 180, 270). The screen still shows the camera as it is.
 import * as ort from '../vendor/onnxruntime-web-1.30.0/ort.webgpu.bundle.min.mjs';
 import { joinRoom, ROOM_RE } from '../shared/stream.js';
 import { Box, Detection, Tracker } from './broom_track.js';
@@ -42,12 +49,15 @@ $('start').querySelector('p').textContent = 'Stand the phone side-on, 1.5 m from
   + 'lens at the head\'s height, so the whole sweep stays in the middle of the picture. Plug it in: the screen stays on.';
 ui.count.innerHTML = '–<small>M/S</small>';
 ui.rate.textContent = '';
-$('settingsBtn').remove();
+const rotBtn = $('settingsBtn');                  // the pose page's Settings button is the broom page's Rotate button
+rotBtn.textContent = 'Rotate';
 $('mode').textContent = link ? 'Broomhead samples go to the race laptop over the internet.'
   : 'No room in the link: scan the QR code on the race laptop (tracker/pair.html).';
 if (!link) $('go').hidden = true;
 
 let facing = 'environment', stream = null, session = null, backend = '', inputName = '', outputName = '';
+let rot = 0, probing = false, manualRot = false, probeN = 0;
+const probe = { 90: [], 270: [] };                 // best confidence per probed frame, for each candidate rotation
 let lastOut = null, busy = false, frames = 0, fps = 0, fpsT = performance.now(), inferMs = 0, seenAt = -1;
 const tracker = new Tracker({ confidence: CONF });
 
@@ -80,13 +90,18 @@ pre.width = pre.height = S;
 const pctx = pre.getContext('2d', { willReadFrequently: true });
 const input = new Float32Array(3 * S * S);
 let tensor = null;
-const lb = { k: 1, ox: 0, oy: 0 };
-function prepare() {
-  const vw = video.videoWidth, vh = video.videoHeight;
-  const k = Math.min(S / vw, S / vh), dw = vw * k, dh = vh * k;
-  lb.k = k; lb.ox = (S - dw) / 2; lb.oy = (S - dh) / 2;
+const lb = { k: 1, ox: 0, oy: 0, W: 0, H: 0, r: 0 };
+// the camera frame turned r degrees clockwise (r = 0, 90, 180, 270), letterboxed
+function prepare(r) {
+  const vw = video.videoWidth, vh = video.videoHeight, side = r === 90 || r === 270;
+  const W = side ? vh : vw, H = side ? vw : vh;
+  const k = Math.min(S / W, S / H);
+  lb.k = k; lb.ox = (S - W * k) / 2; lb.oy = (S - H * k) / 2; lb.W = W; lb.H = H; lb.r = r;
   pctx.fillStyle = 'rgb(114,114,114)'; pctx.fillRect(0, 0, S, S);
-  pctx.drawImage(video, lb.ox, lb.oy, dw, dh);
+  pctx.save();
+  pctx.translate(S / 2, S / 2); pctx.rotate((r * Math.PI) / 180);
+  pctx.drawImage(video, (-vw * k) / 2, (-vh * k) / 2, vw * k, vh * k);
+  pctx.restore();
   const d = pctx.getImageData(0, 0, S, S).data, n = S * S;
   for (let i = 0, j = 0; i < n; i++, j += 4) {
     input[i] = d[j] / 255; input[n + i] = d[j + 1] / 255; input[2 * n + i] = d[j + 2] / 255;
@@ -125,20 +140,52 @@ function iou(a, b) {
   return i / (a.area + b.area - i || 1);
 }
 
-// ---------- drawing ----------
+// ---------- drawing: the camera as it is, with the boxes turned back from the rotated frame ----------
+// a point (px, py) of the frame rotated r clockwise -> the camera frame (vw x vh)
+function unrotate(px, py, out) {
+  const vw = video.videoWidth, vh = video.videoHeight, r = lb.r;
+  if (r === 90) { out[0] = py; out[1] = vh - px; }
+  else if (r === 180) { out[0] = vw - px; out[1] = vh - py; }
+  else if (r === 270) { out[0] = vw - py; out[1] = px; }
+  else { out[0] = px; out[1] = py; }
+}
+const pa = [0, 0], pb = [0, 0];
+function strokeBox(b) {
+  unrotate(b.x1, b.y1, pa); unrotate(b.x2, b.y2, pb);
+  const x = Math.min(pa[0], pb[0]), y = Math.min(pa[1], pb[1]);
+  ctx.strokeRect(x, y, Math.abs(pb[0] - pa[0]), Math.abs(pb[1] - pa[1]));
+}
 function draw(est) {
   ctx.drawImage(video, 0, 0, view.width, view.height);
   const lw = Math.max(3, view.width / 200);
-  if (est.detection) {
-    const b = est.detection.box;
-    ctx.lineWidth = lw * 1.5; ctx.strokeStyle = '#5ae65a';
-    ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
-  }
+  if (est.detection) { ctx.lineWidth = lw * 1.5; ctx.strokeStyle = '#5ae65a'; strokeBox(est.detection.box); }
   if (est.box) {
-    const b = est.box, [x, y] = b.center;
-    ctx.lineWidth = lw * 0.6; ctx.strokeStyle = '#ffe100';
-    ctx.strokeRect(b.x1, b.y1, b.x2 - b.x1, b.y2 - b.y1);
-    ctx.fillStyle = '#ffe100'; ctx.beginPath(); ctx.arc(x, y, lw * 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = lw * 0.6; ctx.strokeStyle = '#ffe100'; strokeBox(est.box);
+    const [x, y] = est.box.center;
+    unrotate(x, y, pa);
+    ctx.fillStyle = '#ffe100'; ctx.beginPath(); ctx.arc(pa[0], pa[1], lw * 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ---------- which way up: probe 90 / 270 on portrait frames until the broomhead has been seen in enough frames ----------
+const PROBE_FRAMES = 12, PROBE_MIN_CONF = 0.3;
+function startProbe() {
+  const portrait = video.videoHeight > video.videoWidth;
+  probe[90].length = 0; probe[270].length = 0; probeN = 0;
+  probing = portrait && !manualRot;
+  if (!manualRot) rot = portrait ? 90 : 0;
+  tracker.resetMotion();
+}
+function probeResult(r, dets) {
+  probe[r].push(dets.length ? dets[0].confidence : 0);
+  probeN++;
+  const a = probe[90], b = probe[270];
+  const seen = (l) => l.filter((c) => c >= PROBE_MIN_CONF).length;
+  if (Math.min(a.length, b.length) >= PROBE_FRAMES && Math.max(seen(a), seen(b)) >= PROBE_FRAMES / 2) {
+    const mean = (l) => l.reduce((x, y) => x + y, 0) / l.length;
+    rot = mean(a) >= mean(b) ? 90 : 270;
+    probing = false;
+    tracker.resetMotion();
   }
 }
 
@@ -146,20 +193,29 @@ function draw(est) {
 async function process(captureT) {
   busy = true;
   try {
-    prepare();
+    const r = probing ? (probeN % 2 ? 270 : 90) : rot;
+    prepare(r);
     const t0 = performance.now();
     const out = (await session.run({ [inputName]: tensor }))[outputName];
     lastOut = out;
     const ms = performance.now() - t0;
     inferMs = inferMs ? inferMs + (ms - inferMs) * 0.1 : ms;
-    const est = tracker.update(captureT, video.videoWidth, video.videoHeight, decode(out));
+    const dets = decode(out);
+    if (probing) {
+      probeResult(r, dets);
+      ctx.drawImage(video, 0, 0, view.width, view.height);
+      frames++;
+      busy = false;
+      return;
+    }
+    const est = tracker.update(captureT, lb.W, lb.H, dets);
     if (est.state !== 'lost') seenAt = performance.now();
     draw(est);
     const b = est.box, c = est.detection ? +est.detection.confidence.toFixed(3) : 0;
     send({ type: 'broom', t: +captureT.toFixed(4), st: est.state,
       x: b ? +b.center[0].toFixed(1) : null, y: b ? +b.center[1].toFixed(1) : null,
       bw: b ? +b.size[0].toFixed(1) : null, bh: b ? +b.size[1].toFixed(1) : null, c,
-      vx: est.velocity === null ? null : +est.velocity.toFixed(1), W: video.videoWidth, H: video.videoHeight });
+      vx: est.velocity === null ? null : +est.velocity.toFixed(1), W: lb.W, H: lb.H, rot: lb.r });
     if (est.velocity !== null && b) {
       const mPerPx = 0.275 / b.size[0];                 // the broomhead's width (27.5 cm) as the ruler, for the screen only
       ui.count.firstChild.nodeValue = Math.abs(est.velocity * mPerPx).toFixed(1);
@@ -185,14 +241,16 @@ function onFrame(now, meta) {
 
 setInterval(() => {
   const seen = seenAt >= 0 && performance.now() - seenAt < 1000;
-  send({ type: 'tracker', mode: 'broom', fps, inferMs: Math.round(inferMs), backend, seen, strokes: 0,
+  send({ type: 'tracker', mode: 'broom', fps, inferMs: Math.round(inferMs), backend, seen, strokes: 0, rot, probing,
     settings: { values: settings.values, rev: settings.rev } });
   const s = link?.status;
   const linkText = !s ? '<b class="bad">No room</b>'
     : !s.joined ? `<b class="bad">Not connected</b>${s.error ? `: ${s.error}` : '…'}`
     : s.peer ? '<b>Connected to the laptop</b>' : '<b>Connected</b>, waiting for the laptop';
-  const det = session ? (seen ? 'broomhead seen' : '<b class="bad">no broomhead in view</b>') : 'loading the broomhead model…';
-  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'})`;
+  const det = !session ? 'loading the broomhead model…'
+    : probing ? '<b class="bad">finding which way up: show the broomhead</b>'
+    : seen ? 'broomhead seen' : '<b class="bad">no broomhead in view</b>';
+  ui.status.innerHTML = `${linkText} · ${det} · ${fps} fps · YOLO ${Math.round(inferMs)} ms (${backend || '…'}) · turned ${rot}°`;
 }, 1000);
 
 // ---------- camera ----------
@@ -209,7 +267,14 @@ async function startCamera() {
   await video.play();
   view.width = video.videoWidth; view.height = video.videoHeight;
   view.classList.toggle('mirror', facing === 'user');
+  startProbe();
 }
+// the camera's frame shape changes when the phone's screen rotates (auto-rotate on): find the way up again
+video.addEventListener('resize', () => {
+  if (!video.videoWidth) return;
+  view.width = video.videoWidth; view.height = video.videoHeight;
+  startProbe();
+});
 
 let wakeLock = null;
 async function keepAwake() {
@@ -226,6 +291,7 @@ $('go').addEventListener('click', async () => {
     keepAwake();
     $('start').hidden = true;
     $('flip').hidden = false;
+    rotBtn.hidden = false;
     onFrame();
     await modelPromise;
   } catch (e) {
@@ -234,13 +300,20 @@ $('go').addEventListener('click', async () => {
   }
 });
 
+rotBtn.addEventListener('click', () => {
+  manualRot = true; probing = false;
+  rot = (rot + 90) % 360;
+  tracker.resetMotion();
+});
+
 $('flip').addEventListener('click', async () => {
   facing = facing === 'environment' ? 'user' : 'environment';
   try { await startCamera(); tracker.resetMotion(); } catch (e) { ui.status.textContent = e.message; }
 });
 
 // for the laptop test page (?debug): the internals
-if (new URLSearchParams(location.search).has('debug')) window.broomDebug = { get session() { return session; }, get backend() { return backend; }, get fps() { return fps; }, get inferMs() { return inferMs; }, top, tracker,
+if (new URLSearchParams(location.search).has('debug')) window.broomDebug = { get session() { return session; }, get backend() { return backend; }, get fps() { return fps; }, get inferMs() { return inferMs; }, get rot() { return rot; }, get probing() { return probing; }, get probe() { return probe; }, top, tracker,
+  forceProbe() { manualRot = false; probe[90].length = 0; probe[270].length = 0; probeN = 0; probing = true; rot = 90; },
   // the last model input (PNG) and its k best raw candidates [score, cx, cy, w, h] in model pixels, for checking against Python
   input: () => pre.toDataURL('image/png'),
   raw(k = 10) {
