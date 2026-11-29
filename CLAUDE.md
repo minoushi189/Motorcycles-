@@ -14,7 +14,7 @@ objects sit at the screen plane. How to run: README.md.
   model's Stroke clip at each side's stroke phase, oars follow the hands and feather, hulls wobble a little. Without
   WebGL the drawn eight (eight.js) is the fallback.
 - Rowing steers: you row the near side (one stroke per Space or phone-camera stroke), the far side rows itself at
-  30 a minute. Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). A faint dotted line on the water marks your
+  30 a minute (a dial). Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). A faint dotted line on the water marks your
   line. The blades bump the near bank or the buoy line at the limits and the boat slows. A DRIFT current (?drift=)
   pulls the boat off its line.
 - Race Oxford (dark blue, further out, a little slower than a clean Cambridge) over 250 m; your first stroke starts it.
@@ -31,14 +31,17 @@ objects sit at the screen plane. How to run: README.md.
 - Files: main.js (race loop), camera.js (projection, distances), scenery.js (photo bank, water, buoys, floaters),
   eight.js (boat state, stroke phases, drawn fallback), boats3d.js (3D boats), gull.js, course.js (start/finish
   lines, your line, map), strokes.js (Space + phone-camera strokes, stroke rate, the phone's status for the start
-  card), commentary.js + commentary.json, leaderboard.js (form + board), online-board.js (Supabase REST with plain
+  card), settings.js (S: settings panel with the phone's detector dials and the game's rowing dials; test strokes
+  while open before the start), commentary.js + commentary.json, leaderboard.js (form + board), online-board.js (Supabase REST with plain
   fetch), leaderboard.sql (table, checks, permissions), server.py (static files + laptop board API).
 
 ## Other pages
 - tracker/: the phone camera. MediaPipe Pose → tracker/rowing.js stroke detector → strokes, sent to the race through
   shared/stream.js (Supabase Realtime), so it works with the race on GitHub Pages or on the laptop. The phone opens
   SITE_URL/tracker/?room=<room> from the QR code on tracker/pair.html (on the race computer, which also shows the
-  phone's status). The race's start card says when the phone is connected. Design: architecture.md.
+  phone's status). The race's start card says when the phone is connected. tracker/settings.js: the detector's tuning
+  dials (on the phone's Settings and the race's S panel; the newest change wins). node tracker/test_rowing.mjs tests
+  the detector. Design: architecture.md.
 - pendulum/: a ball swinging flat left-right looks like it swings in a circle through the lens (arrows: size/speed, H).
 - race/: early prototype: three test boats at +4 / 0 / -4 cm and a player boat whose speed (Space) sets its depth.
   Publishes 'race' for reveal/.
@@ -87,8 +90,10 @@ BroadcastChannel 'pulfrich' (same browser):
 - any page → all: {type:'config'} after saving config (pages reload it; race-real sends it when E switches the eye)
 
 Supabase Realtime (shared/stream.js), channel 'rowing-<room>', broadcast event 'msgs' {role, m:[...]}:
-- tracker (role 'phone') → race: {type:'stroke', power:0..1, rateSpm}; heartbeat {type:'tracker', fps, seen,
-  strokes} at 1 Hz. 'hello' {role} once a second when a side has nothing to send (phone, race, race-monitor =
+- tracker (role 'phone') → race: {type:'stroke', power:0..1, rateSpm, t (phone clock, s), swing, need (torso
+  lengths)}; {type:'miss', reason:'too-fast', swing}; heartbeat {type:'tracker', fps, seen, strokes,
+  settings:{values, rev}} at 1 Hz.
+- race → tracker: {type:'tracker-settings', values, rev} when the race's detector dials are newer than the phone's. 'hello' {role} once a second when a side has nothing to send (phone, race, race-monitor =
   tracker/pair.html).
 
 server.py HTTP API (http://localhost:8000, this computer only):

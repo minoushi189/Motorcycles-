@@ -23,8 +23,16 @@ computer need internet, not the same Wi-Fi.
 - `tracker/rowing.js` (pure, no DOM): both wrists relative to the shoulders, in torso lengths. The stroke line is the
   main direction of the recent hand motion, so the phone can be side-on (best), diagonal or in front. A stroke is the
   hands coming back past the middle towards the body (hysteresis; at least 0.15 torso lengths of travel; at most 100
-  a minute). Power = stroke length. It resets after 0.5 s without a rower instead of guessing.
-- Sends `{type:'stroke', power, rateSpm}` per stroke and `{type:'tracker', fps, seen, strokes}` every second.
+  a minute, by default). Power = stroke length. It resets after 0.5 s without a rower instead of guessing.
+- Tuning dials (`tracker/settings.js`): sensitivity (smallest stroke: 1-10, 7 = 0.15 torso lengths), jitter guard
+  (hysteresis, % of the usual swing), fastest rate, smoothing and body confidence. They are on the phone (Settings,
+  with a live meter of the hands against the two thresholds) and on the race (S). Each copy carries
+  `rev` = Date.now() of its last change; the newer one wins (the phone's heartbeat carries its copy, the race answers
+  with `{type:'tracker-settings', values, rev}` when its own is newer). `node tracker/test_rowing.mjs` checks the
+  detector on synthetic rowing at the dials' ends.
+- Sends `{type:'stroke', power, rateSpm, t, swing, need}` per stroke (t = the phone's clock, s), `{type:'miss',
+  reason:'too-fast', swing}` for a stroke the fastest rate dropped, and `{type:'tracker', fps, seen, strokes,
+  settings:{values, rev}}` every second.
 
 ## Transport: shared/stream.js
 - Supabase Realtime Broadcast over a WebSocket (Phoenix protocol, vsn 1.0.0 JSON), no library. Nothing is stored.
@@ -42,8 +50,13 @@ computer need internet, not the same Wi-Fi.
 
 ## Race computer
 - `race-real/strokes.js` joins the room as `race`. Phone strokes go to the same handler as Space, so the rate-based
-  steering works unchanged. `strokes.phone` is 'seen' / 'not-seen' / '' from the heartbeat, which drives the start
-  card's "Phone camera connected" line.
+  steering works unchanged. Between two phone strokes the rate uses the phone's own timestamps, so network delay
+  doesn't wobble it. `strokes.phone` is 'seen' / 'not-seen' / '' from the heartbeat, which drives the start card's
+  "Phone camera connected" line.
+- `race-real/settings.js`: the settings panel (S, or the Settings button before the start and after the finish). The
+  phone's detector dials, and the game's: far side rate (30 /min), steering (rate difference for the full 30°, 12
+  /min), rate smoothing (50%) and phone strokes on/off. While it is open before the start, strokes only show in it
+  (size, misses, your rate) and don't start the race.
 - `tracker/pair.html` shows the QR code (`SITE_URL/tracker/?room=<room>`) and the phone's status: connected, fps,
   rower in view, strokes, plus a dot that flashes on each stroke.
 

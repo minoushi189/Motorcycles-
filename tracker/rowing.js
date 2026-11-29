@@ -6,18 +6,31 @@
 // (best), diagonal or in front. One stroke = the hands coming back past the middle towards the body (the drive),
 // with hysteresis so jitter never counts. Power = how long the last stroke was. No allocations per frame.
 //
-//   const det = createStrokeDetector({ onStroke(power, rateSpm) {...} });
+//   const det = createStrokeDetector({ onStroke(power, rateSpm, info) {...}, ...options });
 //   det.update(tSeconds, landmarks /* 33 NormalizedLandmark */, aspect /* video width / height */);
+//   det.set({ minSwing: 0.2 });   // the tuning dials (tracker/settings.js) change these while it runs
+//
+// info = { t (the stroke's time, s, this device's clock), swing (torso lengths), need (the smallest swing that counts
+// right now) }. onMiss(reason, info) when the hands went back and forth but it didn't count ('too-fast').
 
 const L_SH = 11, R_SH = 12, L_WR = 15, R_WR = 16, L_HIP = 23, R_HIP = 24;
-const VIS = 0.5;
 
-export function createStrokeDetector({
-  onStroke = () => {},
-  minIntervalS = 0.6,      // 100 strokes a minute at most
-  minSwing = 0.15,         // torso lengths end to end (a real stroke is 0.3+): smaller movements are never strokes
-  fullStroke = 0.8,        // torso lengths end to end = power 1
-} = {}) {
+export const DETECTOR_DEFAULTS = Object.freeze({
+  minIntervalS: 0.6,       // 100 strokes a minute at most
+  minSwing: 0.15,          // torso lengths end to end (a real stroke is 0.3+): smaller movements are never strokes
+  fullStroke: 0.8,         // torso lengths end to end = power 1
+  hysteresis: 0.4,         // past the middle by this share of the usual swing before a side counts (ignores wobble)
+  smoothS: 0.08,           // s: smoothing of the hand position
+  minVisibility: 0.5,      // MediaPipe's visibility a shoulder and wrist need to be used
+});
+
+export function createStrokeDetector({ onStroke = () => {}, onMiss = () => {}, ...options } = {}) {
+  const o = { ...DETECTOR_DEFAULTS };
+  set(options);
+  function set(opts) {
+    for (const k in DETECTOR_DEFAULTS) if (Number.isFinite(opts?.[k])) o[k] = opts[k];
+  }
+  const info = { t: 0, swing: 0, need: 0 };
   let lastT = -1, lostT = 0;
   let scale = 0;                               // torso length in image units (smoothed)
   let fx = 0, fy = 0, fInit = false;           // smoothed hand position (torso units, relative to shoulders)
@@ -29,9 +42,10 @@ export function createStrokeDetector({
   let state = 0;                               // +1 pulled in, -1 reached out, 0 unknown
   let sMin = 0, sMax = 0;                      // extent of this stroke
   let lastStrokeT = -1, rate = 0, count = 0, seen = false;
+  let signal = 0, threshold = 0;               // for a live meter: hand position along the stroke line, and h
 
   function reset() {
-    fInit = false; state = 0; amp = 0; cxx = cxy = cyy = 0; pulledSign = 0;
+    fInit = false; state = 0; amp = 0; cxx = cxy = cyy = 0; pulledSign = 0; signal = threshold = 0;
   }
 
   function update(t, lm, aspect = 1) {
@@ -40,6 +54,7 @@ export function createStrokeDetector({
 
     // ---- hands relative to shoulders, averaged over the visible arms ----
     let rx = 0, ry = 0, arms = 0;
+    const VIS = o.minVisibility;
     if (lm && lm.length > R_HIP) {
       if (lm[L_WR].visibility > VIS && lm[L_SH].visibility > VIS) {
         rx += (lm[L_WR].x - lm[L_SH].x) * aspect; ry += lm[L_WR].y - lm[L_SH].y; arms++;
@@ -71,7 +86,7 @@ export function createStrokeDetector({
 
     // ---- smooth, then running mean / covariance / principal axis ----
     if (!fInit) { fx = mx = rx; fy = my = ry; fInit = true; }
-    const kf = Math.min(1, dt / 0.08), km = Math.min(1, dt / 2), kc = Math.min(1, dt / 3);
+    const kf = o.smoothS > 0.001 ? Math.min(1, dt / o.smoothS) : 1, km = Math.min(1, dt / 2), kc = Math.min(1, dt / 3);
     fx += (rx - fx) * kf; fy += (ry - fy) * kf;
     mx += (fx - mx) * km; my += (fy - my) * km;
     const dx = fx - mx, dy = fy - my;
@@ -97,22 +112,25 @@ export function createStrokeDetector({
 
     if (s < sMin) sMin = s;
     if (s > sMax) sMax = s;
-    const h = Math.max(minSwing / 2, 0.4 * amp);
+    const h = Math.max(o.minSwing / 2, o.hysteresis * amp);
     const p = s * pulledSign;
+    signal = p; threshold = h;
     if (p > h && state !== 1) {
       const swing = sMax - sMin;
       const prevState = state;
       state = 1;
       sMin = sMax = s;
-      if (prevState === -1 && swing >= minSwing && (lastStrokeT < 0 || t - lastStrokeT >= minIntervalS)) {
+      if (prevState === -1 && swing >= o.minSwing) {
+        info.t = t; info.swing = swing; info.need = Math.max(o.minSwing, 2 * h);
+        if (lastStrokeT >= 0 && t - lastStrokeT < o.minIntervalS) { onMiss('too-fast', info); return; }
         if (lastStrokeT >= 0) {
           const spm = 60 / (t - lastStrokeT);
           rate = rate ? rate * 0.5 + spm * 0.5 : spm;
         }
         lastStrokeT = t;
         count++;
-        const power = Math.max(0.15, Math.min(1, swing / fullStroke));
-        onStroke(power, rate);
+        const power = Math.max(0.15, Math.min(1, swing / o.fullStroke));
+        onStroke(power, rate, info);
       }
     } else if (p < -h && state !== -1) {
       state = -1;
@@ -122,7 +140,14 @@ export function createStrokeDetector({
   return {
     update,
     reset,
+    set,
+    get options() { return o; },
     get seen() { return seen; },
+    // live meter: hand position along the stroke line (torso lengths, + = pulled in), the threshold either side of
+    // the middle, and whether the detector knows yet which end is the body
+    get signal() { return signal; },
+    get threshold() { return threshold; },
+    get ready() { return pulledSign !== 0 && seen; },
     get count() { return count; },
     get rateSpm() { return lastStrokeT >= 0 && lastT - lastStrokeT < 5 ? rate : 0; },
   };

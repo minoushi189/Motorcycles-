@@ -7,9 +7,9 @@
 // shared/depth.js); velocityForDepth gives its screen speed, and everything else that is still in the water moves at
 // that speed scaled by distance (flat travelling scroll, as in the video).
 //
-// Rowing steers. You row the near side (Space or the phone camera: one stroke each); the far
-// side rows by itself at a steady FAR_RATE. The boat turns towards the side that rows slower: row slower than the
-// far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
+// Rowing steers. You row the near side (Space or the phone camera: one stroke each); the far side rows by itself at a
+// steady rate (30 a minute; a dial in the settings, S). The boat turns towards the side that rows slower: row slower
+// than the far side and the bow swings towards you, so the boat comes nearer (lower, bigger); row faster and it turns away
 // (higher, smaller). It starts side-on and turns up to 30° either way. Its blades bump the camera's bank or the
 // buoy line at the limits: a splash, and the boat slows for a few seconds (the river briefly gets shallower).
 //
@@ -26,6 +26,7 @@ import { fullscreenCanvas } from '../shared/canvas.js';
 import { startLoop } from '../shared/loop.js';
 import { publish, subscribe } from '../shared/channel.js';
 import { createStrokes } from './strokes.js';
+import { createSettingsPanel } from './settings.js';
 import { createCommentary } from './commentary.js';
 import { cam, resizeCamera, Z_PLAYER, X_PLAYER, Z_OXFORD, Z_BANK, BUOY_LINES, Z_NEAR_LIMIT, FAR_GAP } from './camera.js';
 import { loadSceneryImages, buildScenery, updateScenery, drawBackground, drawBuoyLine, drawFloaters, scenery } from './scenery.js';
@@ -50,9 +51,11 @@ const CLASH_REACH = 2.2;           // m from a boat's centreline that counts for
 const PUSH_PER_S = 2.5;            // m/s at most that a boat is moved by a shove (never a jump)
 const OX_RETURN_PER_S = 0.25;      // Oxford eases back to its line
 const CLASH_SPEED = 0.85;          // Cambridge's speed factor while touching Oxford: 3.8 m/s, Oxford rows 4.0
-const FAR_RATE = 0.5;              // far side: strokes/s (30 a minute)
+// The far side's rate (strokes/s, 30 a minute by default) and the rate difference that gives the full 30° are dials
+// in the settings panel (settings.js, S), read live.
+const farRate = () => settings.game.farRate / 60;
 const MAX_YAW = (30 * Math.PI) / 180;
-const FULL_LOCK_RATE = 0.2;        // strokes/s faster or slower than the far side that gives the full 30°
+const fullLockRate = () => settings.game.fullTurn / 60;
 const YAW_SPEED = (25 * Math.PI) / 180;     // rad/s the heading can change at most
 const V_LAT = 2.5;                 // m/s across the river at sin(yaw) = 1
 const BLADE_REACH = 3.6;           // m from the centreline to the blade tips (an eight)
@@ -115,7 +118,15 @@ const gull = createGull();
 // live race commentary (commentary.json), instead of the cox; the subtitle (H) shows the line actually being spoken
 const commentary = createCommentary({ onLine: (line) => { st.subtitle = line; st.subtitleT = 4; } });
 
-const strokes = createStrokes(onStroke, FAR_RATE);
+// Settings (S): the phone camera's stroke detection (sent to the phone) and how strokes row the boat. Closing it
+// before the start forgets the test strokes' rate, so the race starts clean.
+const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(farRate()); } });
+const strokes = createStrokes(onStroke, farRate(), {
+  rateKeep: () => settings.game.rateSmoothing / 100,
+  usePhone: () => settings.game.usePhone,
+  onPhone: (m) => settings.onPhone(m),
+});
+settings.attach(strokes);
 
 const st = {
   ready: false, error: '', started: false, finished: false,
@@ -175,10 +186,14 @@ function showBack(on) {
   backShown = on;
   back.style.opacity = on ? '1' : '0';
   back.style.pointerEvents = on ? 'auto' : 'none';
+  settings.showButton(on);
 }
 
-// One stroke of the near side (Space or the phone camera). The first one starts the race.
-function onStroke() {
+// One stroke of the near side (Space or the phone camera). The first one starts the race, except while the settings
+// panel is open before the start: then it is only a test stroke, shown in the panel.
+function onStroke(power, info) {
+  settings.noteStroke(info);
+  if (settings.isOpen && !st.started) return;
   if (!st.ready || st.finished) return;
   if (!st.started) startRace();
   eight.stroke();
@@ -217,7 +232,7 @@ function resetRace() {
   st.camM = 0; st.oxM = 0; st.oxK = 0; st.speedK = 0; st.speedCap = 0; st.oxFinishT = -1; st.camFinishT = -1;
   eight.Z = Z_PLAYER; eight.yaw = 0; eight.phaseNear = eight.phaseFar = 0.93;
   oxford.phaseNear = oxford.phaseFar = 0.93; oxford.Z = Z_OXFORD; st.lastShoveT = -99;
-  strokes.reset(FAR_RATE);   // the next stroke starts the race with your rate = the far side's
+  strokes.reset(farRate());  // the next stroke starts the race with your rate = the far side's
 }
 function finishRace() {
   st.finished = true; st.camFinishT = st.tRace; st.oxMAtFinish = st.oxM;
@@ -265,8 +280,8 @@ startLoop((dt, t, stats) => {
   let yawTarget = 0;
   if (racing) {
     // + you row faster -> the far side is slower -> turn away; the drift setting adds a steady pull
-    const diff = eight.nearRate - FAR_RATE + drift / 60;
-    yawTarget = Math.max(-MAX_YAW, Math.min(MAX_YAW, (diff / FULL_LOCK_RATE) * MAX_YAW));
+    const diff = eight.nearRate - farRate() + drift / 60;
+    yawTarget = Math.max(-MAX_YAW, Math.min(MAX_YAW, (diff / fullLockRate()) * MAX_YAW));
   }
   const maxTurn = YAW_SPEED * dt;
   const dy = yawTarget - eight.yaw;
@@ -310,7 +325,7 @@ startLoop((dt, t, stats) => {
   oxford.X = (st.oxM - st.camM) * st.vis + CAM_HALF - HALF_LEN;   // course metres are at the bows
   oxford.speedK = st.oxK; eight.speedK = st.speedK;
 
-  eight.update(dt, !st.started ? 0 : st.finished ? 0.35 : FAR_RATE, vBoatWaterPx);
+  eight.update(dt, !st.started ? 0 : st.finished ? 0.35 : farRate(), vBoatWaterPx);
   oxford.update(dt, !st.started ? 0 : st.oxFinishT >= 0 ? 0.35 : OX_RATE, vBankPx * (Z_BANK / oxford.Z));
   updateScenery(dt, vBankPx);
 
@@ -529,7 +544,7 @@ function drawOxfordTag(ctx, w, fwdSign) {
 // The start card's lines (built once: the lens eye and drift only change with a reload).
 const INTRO = [
   { text: `Grey lens over your ${cfg.filterEye.toUpperCase()} eye (E to switch) · both eyes open`, color: '#c9ccc4' },
-  { text: 'Press Space for each stroke of your pink rowers. Your first stroke starts the race.', color: '#c9ccc4' },
+  { text: 'Press Space (or row to the phone camera) for each stroke of your pink rowers. Your first stroke starts the race.', color: '#c9ccc4' },
   { text: 'Keep the boat pointing straight along the dotted line: row faster or slower to correct it.', color: '#c9ccc4' },
   { text: 'Points (out of 100): the straighter you hold your line, the more you score.', color: '#f28dbd' },
 ];
@@ -582,7 +597,7 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
       st.hudA = st.started
         ? `${Math.max(0, COURSE_M - st.camM).toFixed(0)} m to go  ·  ${lead >= 0 ? 'ahead' : 'behind'} by ${Math.abs(lead).toFixed(1)} m`
         : 'Ready on the start line';
-      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${(FAR_RATE * 60).toFixed(0)} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}°  ·  bumps ${st.bumps}  ·  drift ${drift}`;
+      st.hudB = `You ${(eight.nearRate * 60).toFixed(0)} / far side ${settings.game.farRate} spm  ·  turn ${((eight.yaw * 180) / Math.PI).toFixed(0)}°  ·  bumps ${st.bumps}  ·  drift ${drift}`;
     }
     panel(ctx, 16, h - 76, 360, 60, true);
     ctx.fillStyle = '#e6e6e0'; ctx.font = '600 18px system-ui, sans-serif'; ctx.fillText(st.hudA, 30, h - 50);

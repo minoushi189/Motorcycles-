@@ -1,22 +1,33 @@
 // Rowing camera: phone camera -> MediaPipe Pose -> strokes (tracker/rowing.js) -> the race.
 // Opened on the phone from the QR code on tracker/pair.html (tracker/?room=<room>, from GitHub Pages). Sends each
 // stroke and a status heartbeat to the race through shared/stream.js (Supabase Realtime), so the race can run on
-// GitHub Pages or on the laptop. Messages: {type:'stroke', power, rateSpm}; {type:'tracker', fps, seen, strokes} at 1 Hz.
+// GitHub Pages or on the laptop. Messages: {type:'stroke', power, rateSpm, t, swing, need}; {type:'miss', reason,
+// swing}; {type:'tracker', fps, seen, strokes, settings:{values, rev}} at 1 Hz. The detector's dials (Settings here, or
+// S on the race, which sends {type:'tracker-settings', values, rev}) are tracker/settings.js: the newest change wins.
 import { PoseLandmarker } from '../vendor/mediapipe-tasks-vision-1.2.3/vision_bundle.mjs';
 import { joinRoom, ROOM_RE } from '../shared/stream.js';
 import { createStrokeDetector } from './rowing.js';
+import { DETECTOR_DIALS, DETECTOR_KEY, createSettingsStore, detectorOptions, buildDials } from './settings.js';
 
 const WASM = '../vendor/mediapipe-tasks-vision-1.2.3/wasm/';
 const MODEL = './models/pose_landmarker_lite.task';
 const room = (new URLSearchParams(location.search).get('room') || '').toLowerCase();
-const link = ROOM_RE.test(room) ? joinRoom(room, { role: 'phone' }) : null;
+const settings = createSettingsStore(DETECTOR_KEY, DETECTOR_DIALS);
+const link = ROOM_RE.test(room) ? joinRoom(room, {
+  role: 'phone',
+  onMessage(m) {
+    // the race changed the dials: take them if they are newer than ours
+    if (m.type === 'tracker-settings' && settings.adopt(m.values, m.rev)) { applySettings(); dials?.refresh(); }
+  },
+}) : null;
 
 const $ = (id) => document.getElementById(id);
 const view = $('view'), ctx = view.getContext('2d');
 const video = document.createElement('video');
 video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
 
-const ui = { count: $('count'), rate: $('rate'), power: $('power').firstElementChild, status: $('status'), flash: $('flash') };
+const ui = { count: $('count'), rate: $('rate'), power: $('power').firstElementChild, status: $('status'), flash: $('flash'),
+  last: $('last'), meterDot: $('meterDot'), meterIn: $('meterIn'), meterOut: $('meterOut') };
 let facing = 'environment', stream = null, landmarker = null, delegate = '';
 let frames = 0, fps = 0, fpsT = performance.now(), lastVideoTime = -1;
 $('mode').textContent = link ? 'Strokes go to the race over the internet.'
@@ -26,17 +37,42 @@ if (!link) $('go').hidden = true;
 const send = (msg) => link?.send(msg);
 
 const detector = createStrokeDetector({
-  onStroke(power, rateSpm) {
-    send({ type: 'stroke', power: +power.toFixed(2), rateSpm: +rateSpm.toFixed(1) });
+  ...detectorOptions(settings.values),
+  onStroke(power, rateSpm, info) {
+    send({ type: 'stroke', power: +power.toFixed(2), rateSpm: +rateSpm.toFixed(1),
+      t: +info.t.toFixed(3), swing: +info.swing.toFixed(3), need: +info.need.toFixed(3) });
     ui.count.firstChild.nodeValue = String(detector.count);
     ui.power.style.width = `${Math.round(power * 100)}%`;
     ui.flash.style.transition = 'none'; ui.flash.style.opacity = '1';
     requestAnimationFrame(() => { ui.flash.style.transition = ''; ui.flash.style.opacity = '0'; });
+    ui.last.textContent = `Last stroke: ${info.swing.toFixed(2)} torso lengths (needs ${info.need.toFixed(2)})`;
+  },
+  onMiss(reason, info) {
+    send({ type: 'miss', reason, swing: +info.swing.toFixed(3) });
+    ui.last.textContent = `Not counted (${reason === 'too-fast' ? 'faster than the fastest rate' : reason})`;
   },
 });
+function applySettings() { detector.set(detectorOptions(settings.values)); }
+
+// ---------- tuning panel: the dials and a live meter of the hands along the stroke line ----------
+const dials = buildDials($('dials'), DETECTOR_DIALS, settings, applySettings);
+$('defaults').addEventListener('click', () => { settings.reset(); applySettings(); dials.refresh(); });
+$('settingsBtn').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
+$('closeSettings').addEventListener('click', () => { $('settings').hidden = true; });
+const METER_RANGE = 0.6;                                  // torso lengths either side of the middle
+const meterPos = (x) => `${50 + 50 * Math.max(-1, Math.min(1, x / METER_RANGE))}%`;
+function drawMeter() {
+  if ($('settings').hidden) return;
+  const ok = detector.ready;
+  ui.meterDot.style.left = meterPos(ok ? detector.signal : 0);
+  ui.meterDot.style.opacity = ok ? '1' : '0.25';
+  ui.meterIn.style.left = meterPos(detector.threshold);
+  ui.meterOut.style.left = meterPos(-detector.threshold);
+}
 
 setInterval(() => {
-  send({ type: 'tracker', fps, seen: detector.seen, strokes: detector.count });
+  send({ type: 'tracker', fps, seen: detector.seen, strokes: detector.count,
+    settings: { values: settings.values, rev: settings.rev } });
   const r = detector.rateSpm;
   ui.rate.textContent = r ? `${Math.round(r)} /min` : '– /min';
   const s = link?.status;
@@ -104,6 +140,7 @@ function frame() {
     ctx.drawImage(video, 0, 0, view.width, view.height);
     if (landmarker) landmarker.detectForVideo(video, performance.now(), onResult);
     frames++;
+    drawMeter();
   }
   const now = performance.now();
   if (now - fpsT >= 1000) { fps = Math.round((frames * 1000) / (now - fpsT)); frames = 0; fpsT = now; }
@@ -128,6 +165,7 @@ $('go').addEventListener('click', async () => {
     keepAwake();
     $('start').hidden = true;
     $('flip').hidden = false;
+    $('settingsBtn').hidden = false;
     await posePromise;
     frame();
   } catch (e) {
