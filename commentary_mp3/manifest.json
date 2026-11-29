@@ -1,0 +1,392 @@
+{
+  "race_start": [
+    {
+      "file": "race_start_01.mp3",
+      "text": "And they're off! Cambridge and Oxford away cleanly from the start."
+    },
+    {
+      "file": "race_start_02.mp3",
+      "text": "Go! The Boat Race is under way, and what a morning for it."
+    },
+    {
+      "file": "race_start_03.mp3",
+      "text": "They're away! Two crews, one river, and absolutely no love lost."
+    },
+    {
+      "file": "race_start_04.mp3",
+      "text": "And the umpire drops the flag. We are racing!"
+    }
+  ],
+  "good_start": [
+    {
+      "file": "good_start_01.mp3",
+      "text": "A lovely clean start from Cambridge, the blades going in together."
+    },
+    {
+      "file": "good_start_02.mp3",
+      "text": "Cambridge settle into their rhythm very nicely indeed."
+    },
+    {
+      "file": "good_start_03.mp3",
+      "text": "That's a tidy opening from Cambridge. Very composed."
+    }
+  ],
+  "hit_bank": [
+    {
+      "file": "hit_bank_01.mp3",
+      "text": "Oh dear! Cambridge have clipped the bank!"
+    },
+    {
+      "file": "hit_bank_02.mp3",
+      "text": "Cambridge into the bank! That will cost them dearly."
+    },
+    {
+      "file": "hit_bank_03.mp3",
+      "text": "Ooh, that's the towpath! Cambridge have strayed far too close to the bank."
+    },
+    {
+      "file": "hit_bank_04.mp3",
+      "text": "Blades in the reeds for Cambridge! The cox will not be happy."
+    },
+    {
+      "file": "hit_bank_05.mp3",
+      "text": "Cambridge have run aground on the bank. What a mess!"
+    }
+  ],
+  "hit_buoys": [
+    {
+      "file": "hit_buoys_01.mp3",
+      "text": "Cambridge have drifted into the buoys!"
+    },
+    {
+      "file": "hit_buoys_02.mp3",
+      "text": "That's the buoy line! Cambridge have wandered right out of their water."
+    },
+    {
+      "file": "hit_buoys_03.mp3",
+      "text": "A clatter of blades on the buoys, and Cambridge lose all their speed."
+    },
+    {
+      "file": "hit_buoys_04.mp3",
+      "text": "Cambridge steering straight into the marker buoys. Oh, that is costly."
+    }
+  ],
+  "stuck_bank": [
+    {
+      "file": "stuck_bank_01.mp3",
+      "text": "Cambridge are still scraping along the bank. They need to straighten up!"
+    },
+    {
+      "file": "stuck_bank_02.mp3",
+      "text": "They can't get off the bank! Every second here is lost."
+    },
+    {
+      "file": "stuck_bank_03.mp3",
+      "text": "Cambridge are grinding along the towpath. Someone fetch a map!"
+    }
+  ],
+  "many_bumps": [
+    {
+      "file": "many_bumps_01.mp3",
+      "text": "That's another collision for Cambridge. This is becoming a habit."
+    },
+    {
+      "file": "many_bumps_02.mp3",
+      "text": "Cambridge are making very heavy weather of the steering today."
+    },
+    {
+      "file": "many_bumps_03.mp3",
+      "text": "Another one! Cambridge seem to be touring every bank on the river."
+    }
+  ],
+  "recovered": [
+    {
+      "file": "recovered_01.mp3",
+      "text": "And Cambridge are back up to full pace. A good recovery."
+    },
+    {
+      "file": "recovered_02.mp3",
+      "text": "Cambridge have found their speed again after that scare."
+    },
+    {
+      "file": "recovered_03.mp3",
+      "text": "Full speed restored for Cambridge. They're back in this race."
+    }
+  ],
+  "crash_oxford": [
+    {
+      "file": "crash_oxford_01.mp3",
+      "text": "Contact! Cambridge have rowed straight into Oxford!"
+    },
+    {
+      "file": "crash_oxford_02.mp3",
+      "text": "Oh, the blades are clashing! Cambridge and Oxford have collided!"
+    },
+    {
+      "file": "crash_oxford_03.mp3",
+      "text": "Cambridge barging Oxford out of the way. The umpire is watching closely."
+    },
+    {
+      "file": "crash_oxford_04.mp3",
+      "text": "A clash of oars! Neither crew wanted that, and it costs Cambridge a little speed."
+    },
+    {
+      "file": "crash_oxford_05.mp3",
+      "text": "Cambridge leaning on Oxford there. That is not in the rule book."
+    }
+  ],
+  "alongside": [
+    {
+      "file": "alongside_01.mp3",
+      "text": "It's neck and neck! Nothing to choose between them."
+    },
+    {
+      "file": "alongside_02.mp3",
+      "text": "They're level! Bow ball for bow ball, this is a proper race."
+    },
+    {
+      "file": "alongside_03.mp3",
+      "text": "Side by side down the river. You could throw a blanket over the two boats."
+    }
+  ],
+  "cambridge_lead": [
+    {
+      "file": "cambridge_lead_01.mp3",
+      "text": "Cambridge edge into the lead!"
+    },
+    {
+      "file": "cambridge_lead_02.mp3",
+      "text": "And Cambridge have their nose in front!"
+    },
+    {
+      "file": "cambridge_lead_03.mp3",
+      "text": "Cambridge go ahead! The light blue crowd on the towpath are on their feet."
+    },
+    {
+      "file": "cambridge_lead_04.mp3",
+      "text": "That's the lead to Cambridge. Can they hold it?"
+    }
+  ],
+  "oxford_lead": [
+    {
+      "file": "oxford_lead_01.mp3",
+      "text": "Oxford take the lead!"
+    },
+    {
+      "file": "oxford_lead_02.mp3",
+      "text": "Oxford have pushed ahead, and Cambridge must respond."
+    },
+    {
+      "file": "oxford_lead_03.mp3",
+      "text": "The dark blues are in front now. Cambridge have work to do."
+    },
+    {
+      "file": "oxford_lead_04.mp3",
+      "text": "Oxford go ahead! A big moment in this race."
+    }
+  ],
+  "cambridge_pull_away": [
+    {
+      "file": "cambridge_pull_away_01.mp3",
+      "text": "Cambridge are pulling clear. Open water is appearing."
+    },
+    {
+      "file": "cambridge_pull_away_02.mp3",
+      "text": "Cambridge stretching their lead with every stroke."
+    },
+    {
+      "file": "cambridge_pull_away_03.mp3",
+      "text": "This is a commanding row from Cambridge. Oxford are fading."
+    }
+  ],
+  "oxford_pull_away": [
+    {
+      "file": "oxford_pull_away_01.mp3",
+      "text": "Oxford are getting away from Cambridge here."
+    },
+    {
+      "file": "oxford_pull_away_02.mp3",
+      "text": "The gap is growing. Oxford are rowing away from them."
+    },
+    {
+      "file": "oxford_pull_away_03.mp3",
+      "text": "Oxford stretching out their lead. Cambridge need something special."
+    }
+  ],
+  "catching_up": [
+    {
+      "file": "catching_up_01.mp3",
+      "text": "Cambridge are coming back at them! The gap is closing."
+    },
+    {
+      "file": "catching_up_02.mp3",
+      "text": "Here come Cambridge! They're eating into Oxford's lead."
+    },
+    {
+      "file": "catching_up_03.mp3",
+      "text": "Cambridge are reeling Oxford in, stroke by stroke."
+    },
+    {
+      "file": "catching_up_04.mp3",
+      "text": "Oxford can hear them coming now. Cambridge are closing fast."
+    }
+  ],
+  "oxford_closing": [
+    {
+      "file": "oxford_closing_01.mp3",
+      "text": "Oxford are closing the gap! Cambridge can't relax."
+    },
+    {
+      "file": "oxford_closing_02.mp3",
+      "text": "The dark blues are coming back into this."
+    },
+    {
+      "file": "oxford_closing_03.mp3",
+      "text": "Oxford are chipping away at Cambridge's lead."
+    }
+  ],
+  "drifting_in": [
+    {
+      "file": "drifting_in_01.mp3",
+      "text": "Cambridge are drifting towards the bank. They need to correct that."
+    },
+    {
+      "file": "drifting_in_02.mp3",
+      "text": "The bow is swinging in towards the towpath. Careful, Cambridge!"
+    },
+    {
+      "file": "drifting_in_03.mp3",
+      "text": "Cambridge's line is wandering towards the bank."
+    }
+  ],
+  "drifting_out": [
+    {
+      "file": "drifting_out_01.mp3",
+      "text": "Cambridge are steering out towards Oxford's water."
+    },
+    {
+      "file": "drifting_out_02.mp3",
+      "text": "Cambridge are pulling wide towards the buoys."
+    },
+    {
+      "file": "drifting_out_03.mp3",
+      "text": "The bow is swinging out. Cambridge are off their line."
+    }
+  ],
+  "straight_rowing": [
+    {
+      "file": "straight_rowing_01.mp3",
+      "text": "Beautifully straight from Cambridge. Not an inch wasted."
+    },
+    {
+      "file": "straight_rowing_02.mp3",
+      "text": "Cambridge holding a perfect line down the river."
+    },
+    {
+      "file": "straight_rowing_03.mp3",
+      "text": "Superb steering. Cambridge are rowing as if on rails."
+    },
+    {
+      "file": "straight_rowing_04.mp3",
+      "text": "That is textbook rowing from Cambridge. Dead straight."
+    }
+  ],
+  "halfway": [
+    {
+      "file": "halfway_01.mp3",
+      "text": "We're at the halfway mark."
+    },
+    {
+      "file": "halfway_02.mp3",
+      "text": "Halfway down the course, and everything still to play for."
+    },
+    {
+      "file": "halfway_03.mp3",
+      "text": "Past the halfway point. Now it gets painful."
+    }
+  ],
+  "final_stretch": [
+    {
+      "file": "final_stretch_01.mp3",
+      "text": "Into the final stretch! Fifty metres to go!"
+    },
+    {
+      "file": "final_stretch_02.mp3",
+      "text": "Here comes the finish line! Everything they've got now!"
+    },
+    {
+      "file": "final_stretch_03.mp3",
+      "text": "The last push! Lungs burning, legs screaming!"
+    }
+  ],
+  "close_finish": [
+    {
+      "file": "close_finish_01.mp3",
+      "text": "This is going to be desperately close!"
+    },
+    {
+      "file": "close_finish_02.mp3",
+      "text": "It's going to be a photo finish!"
+    },
+    {
+      "file": "close_finish_03.mp3",
+      "text": "Who wants it more? There's nothing in it!"
+    }
+  ],
+  "win_big": [
+    {
+      "file": "win_big_01.mp3",
+      "text": "Cambridge win, and win easily! A dominant performance."
+    },
+    {
+      "file": "win_big_02.mp3",
+      "text": "Cambridge cross the line well clear. A masterclass."
+    },
+    {
+      "file": "win_big_03.mp3",
+      "text": "It's Cambridge, by a distance! Oxford were simply outclassed."
+    }
+  ],
+  "win_close": [
+    {
+      "file": "win_close_01.mp3",
+      "text": "Cambridge win! By the narrowest of margins!"
+    },
+    {
+      "file": "win_close_02.mp3",
+      "text": "Cambridge just hold on! What a finish!"
+    },
+    {
+      "file": "win_close_03.mp3",
+      "text": "Cambridge take it by a whisker! Unbelievable racing!"
+    }
+  ],
+  "lose_close": [
+    {
+      "file": "lose_close_01.mp3",
+      "text": "Oxford win, but only just! So close for Cambridge."
+    },
+    {
+      "file": "lose_close_02.mp3",
+      "text": "Oxford take it by a fraction! Heartbreak for Cambridge."
+    },
+    {
+      "file": "lose_close_03.mp3",
+      "text": "Oxford hold on! Cambridge will be wondering about those bumps."
+    }
+  ],
+  "lose_big": [
+    {
+      "file": "lose_big_01.mp3",
+      "text": "Oxford win comfortably. A day to forget for Cambridge."
+    },
+    {
+      "file": "lose_big_02.mp3",
+      "text": "It's Oxford, by a distance. Cambridge never really found their line."
+    },
+    {
+      "file": "lose_big_03.mp3",
+      "text": "Oxford cruise home. Cambridge will need a long talk with their steering."
+    }
+  ]
+}

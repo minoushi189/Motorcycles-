@@ -11,6 +11,7 @@ Open http://localhost:8000/race-real/ and press **F** for fullscreen. Hold the g
 both eyes open. Stop the server with Ctrl+C.
 
 **Controls:** Space = one stroke (the first stroke starts the race) · S = settings (phone camera and rowing dials) ·
+P = pause (or the button top left while racing), with the Angular acceleration and Responsiveness sliders ·
 E = switch which eye has the lens (before the start) · H = HUD · D = debug (fps, slow frames) · after the finish: N
 or Enter = leaderboard, R = race again.
 `?drift=-4` in the URL adds a current (-10..10).

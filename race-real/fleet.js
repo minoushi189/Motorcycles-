@@ -1,5 +1,5 @@
 // The fleet: the boats you can race, kept in this browser (localStorage).
-//   - the original Cambridge eight (always there, asymmetry score 20: Easy, a gentle current of +1)
+//   - the original Cambridge eight (always there, asymmetry score 0: Easy, a gentle current of +1)
 //   - the ready-made objects (always there): real 3D models scored by the physics engine (objects.js)
 //   - every object scanned on scan/ (newest first, at most MAX_BOATS; the oldest is dropped when the list or the
 //     browser's storage is full)
@@ -14,7 +14,7 @@ const LIST_KEY = 'pulfrich.objects', PICK_KEY = 'pulfrich.boat', LEGACY_KEY = 'p
 const MAX_BOATS = 12;
 
 export const EIGHT = Object.freeze({
-  id: 'eight', eight: true, name: 'Cambridge eight', score: 20, difficulty: 'Easy', drift: 1,
+  id: 'eight', eight: true, name: 'Cambridge eight', score: 0, difficulty: 'Easy', drift: 1,
   picture: '', at: 0,
 });
 

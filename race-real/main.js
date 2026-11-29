@@ -41,7 +41,8 @@ import { createBoats3D } from './boats3d.js';
 import { chosenBoat, EIGHT } from './fleet.js';
 import { createGull } from './gull.js';
 import { createCrash } from './crash.js';
-import { createPhysicsBoat } from './physics-boat.js';
+import { createPhysicsBoat, TUNE as PB_TUNE } from './physics-boat.js';
+import { createPause } from './pause.js';
 
 const CRUISE_DEPTH = -1.3;          // cm behind the screen, at the far waterline, at cruising speed
 const COURSE_M = 250;              // start line to finish line (course metres)
@@ -113,9 +114,14 @@ const objectPic = new Image();
 if (scanned?.picture) objectPic.src = scanned.picture;
 const objectPicReady = () => objectPic.complete && objectPic.naturalWidth > 0;
 
-// Points (0-100) for rowing straight: your path is sampled every metre down the course and compared with your starting line
-// (the distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
-const PATH_MAX = 400, STRAIGHT_ZERO_M = 3.0;
+// Points (0-100): how straight you rowed x how hard your boat is to row straight.
+//  - Straightness (0-100): your path is sampled every metre down the course and compared with your starting line (the
+//    distance from the camera you started at). RMS error of STRAIGHT_ZERO_M or more scores 0, none scores 100.
+//  - x the boat's asymmetry (0-100, fleet.js): from ASYM_BASE at asymmetry 0 to 1 at asymmetry 100, so only a very
+//    asymmetric boat rowed dead straight scores 100 (a symmetric one at most 100 x ASYM_BASE).
+const PATH_MAX = 400, STRAIGHT_ZERO_M = 3.0, ASYM_BASE = 0.5;
+const asymScore = Math.max(0, Math.min(100, Number(scanned.score) || 0));
+const asymMult = Math.round(100 * (ASYM_BASE + (1 - ASYM_BASE) * (asymScore / 100))) / 100;   // 2 decimals, as shown
 const path = { m: new Float32Array(PATH_MAX), z: new Float32Array(PATH_MAX), n: 0, idealZ: Z_PLAYER };
 
 let cfg = loadConfig();
@@ -133,22 +139,26 @@ const commentary = createCommentary({ onLine: (line) => { st.subtitle = line; st
 
 // Settings (S): the phone camera's stroke detection (sent to the phone) and how strokes row the boat. Closing it
 // before the start forgets the test strokes' rate, so the race starts clean.
-const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(farRate()); } });
-const strokes = createStrokes(onStroke, farRate(), {
+// your measured rate starts at the rate that rows straight (physics-boat.js steers by it), not the far side's
+const startRate = () => PB_TUNE.straightSpm / 60;
+const settings = createSettingsPanel({ onClose() { if (!st.started) strokes.reset(startRate()); } });
+const strokes = createStrokes(onStroke, startRate(), {
   rateKeep: () => settings.game.rateSmoothing / 100,
   usePhone: () => settings.game.usePhone,
   onPhone: (m) => settings.onPhone(m),
 });
 settings.attach(strokes);
-pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+// Pause (its button while racing, or P): the race freezes and shows the turning sliders (pause.js)
+const pause = createPause({ settings, onResume: () => strokes.resume() });
+pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
 pb.reset(drift);
 
 const st = {
   ready: false, error: '', started: false, finished: false,
-  tRace: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
+  tRace: 0, clock: 0, speedK: 0, scraping: false, bankZ: 0, gullTimer: 5,
   camM: 0, oxM: 0, oxK: 0, oxPace: 1, touching: false, lastCrashT: -99, oxFinishT: -1, camFinishT: -1, oxMAtFinish: 0, leader: 0, oxVisible: false, vis: 1,
   bumps: 0, clearT: 9, said: { half: false, final: false, close: false, goodStart: false },
-  bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, won: false, driftT: 0, lastDriftLine: -99,
+  bigLead: 0, scrapeT: 0, straightT: 0, wasBumped: false, leadHistT: 0, leadHistN: 0, lastShoveT: -99, nextSampleM: 0, points: -1, straight: 0, won: false, driftT: 0, lastDriftLine: -99,
   subtitle: '', subtitleT: 0, introA: 1, introW: 0, tagA: 1, tagW: 0, oxTagW: 0,
   hud: false, debug: new URLSearchParams(location.search).has('debug'),
   hudT: 1, hudA: '', hudB: '', publishT: 0,
@@ -210,7 +220,7 @@ function showBack(on) {
 function onStroke(power, info) {
   settings.noteStroke(info);
   if (settings.isOpen && !st.started) return;
-  if (!st.ready || st.finished) return;
+  if (!st.ready || st.finished || pause.paused) return;
   if (!st.started) startRace();
   pb.stroke(power);
 }
@@ -248,7 +258,7 @@ function resetRace() {
   pb.farSpm = settings.game.farRate; pb.reset(drift);
   eight.Z = Z_PLAYER; eight.yaw = 0; eight.extNear = eight.extFar = pb.phaseNear;
   oxford.phaseNear = oxford.phaseFar = 0.93; oxford.Z = Z_OXFORD; st.lastShoveT = -99;
-  strokes.reset(farRate());  // the next stroke starts the race with your rate = the far side's
+  strokes.reset(startRate());  // the next stroke starts the race with your rate = the one that rows straight
 }
 function finishRace() {
   st.finished = true; st.camFinishT = st.tRace; st.oxMAtFinish = st.oxM;
@@ -256,7 +266,8 @@ function finishRace() {
   let sq = 0;
   for (let i = 0; i < path.n; i++) { const e = path.z[i] - path.idealZ; sq += e * e; }
   const rms = path.n ? Math.sqrt(sq / path.n) : 0;
-  st.points = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
+  st.straight = Math.round(100 * Math.max(0, 1 - rms / STRAIGHT_ZERO_M));
+  st.points = Math.round(st.straight * asymMult);
   const marginM = COURSE_M - st.oxM, marginS = st.oxFinishT >= 0 ? st.tRace - st.oxFinishT : 0;
   say(st.won ? (marginM > 10 ? 'win_big' : 'win_close') : (marginS < 2 ? 'lose_close' : 'lose_big'));
 }
@@ -284,17 +295,21 @@ startLoop((dt, t, stats) => {
   const { ctx, w, h } = view;
   if (!st.ready || !w || !h) { drawLoading(ctx, w, h); return; }
   if (w !== builtW || h !== builtH) rebuild();
+  // paused: the frame is drawn as it stands, nothing moves (the scene's own clock stops too)
+  if (pause.paused) dt = 0;
+  st.clock += dt; t = st.clock;
   const fwdSign = rightwardInFrontSign(cfg);   // +1: the eight faces right (lens on the right eye, as the video)
 
   // ----- clock -----
   if (st.started) st.tRace += dt;
   showBack(!st.started || st.finished);
+  pause.showButton(st.started && !st.finished);
 
   // ----- the physics: your strokes and the far side row the simulated hull -> speed, heading, sideways position -----
   const racing = st.started && !st.finished;
   eight.nearRate = strokes.rate;
   pb.rateSpm = strokes.rate * 60;
-  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100;
+  pb.farSpm = settings.game.farRate; pb.turnResist = settings.game.turnResist / 100; pb.agility = settings.game.responsiveness / 100; pb.turnBoost = settings.game.turnBoost;
   pb.update(dt, !st.started ? 'wait' : st.finished ? 'paddle' : 'race');
   eight.yaw = pb.yaw;
   eight.Z = Z_PLAYER + pb.lateral;
@@ -671,7 +686,7 @@ function drawText(ctx, w, h, dt, stats, fwdSign) {
     ctx.fillStyle = '#ffffff'; ctx.font = '600 18px system-ui, sans-serif';
     ctx.fillText('Now swap the lens to your other eye: the river turns inside out.', w / 2, py + 352);
     ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = '#c9ccc4';
-    ctx.fillText(`${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  drift ${drift}  ·  R to row again`, w / 2, py + 380);
+    ctx.fillText(`Straight ${st.straight} / 100  ×  ${asymMult.toFixed(2)} for asymmetry ${asymScore}  ·  ${st.camFinishT.toFixed(1)} s  ·  ${st.bumps} bump${st.bumps === 1 ? '' : 's'}  ·  R to row again`, w / 2, py + 380);
     // Next button
     nextBtn.w = 150; nextBtn.h = 42; nextBtn.x = w / 2 - nextBtn.w / 2; nextBtn.y = py + 398;
     ctx.fillStyle = '#c23d7c';
