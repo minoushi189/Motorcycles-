@@ -14,9 +14,9 @@ objects sit at the screen plane. How to run: README.md.
   model's Stroke clip at each side's stroke phase, oars follow the hands and feather, hulls wobble a little. Without
   WebGL the drawn eight (eight.js) is the fallback.
 - Rowing steers: you row the near side (one stroke per Space or phone-camera stroke), the far side rows itself at
-  30 a minute (a dial). Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). A faint dotted line on the water marks your
-  line. The blades bump the near bank or the buoy line at the limits and the boat slows. A DRIFT current (?drift=)
-  pulls the boat off its line.
+  30 a minute (a dial). Row slower and the boat turns towards the camera, faster and it turns away (up to 30°). The
+  blades bump the near bank or the buoy line at the limits and the boat slows. A DRIFT current (?drift=) pulls the
+  boat off its line.
 - Race Oxford (dark blue, further out) over 250 m; your first stroke starts it. Oxford rows at 2.8 m/s and paces
   itself on you (eased): down to 65% when well ahead, up to 135% when well behind, still slower than a clean
   Cambridge (4.5 m/s). Touching Oxford (hulls and inner oars only) shoves it aside and slows you a little; the first
