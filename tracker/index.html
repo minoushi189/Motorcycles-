@@ -74,6 +74,9 @@ button{font:600 18px system-ui;padding:14px 26px;border-radius:12px;border:0;bac
   <p id="mode"></p>
   <button id="go">Start camera</button>
 </div>
-<script type="module" src="./tracker.js"></script>
+<script type="module">
+// ?mode=broom (chosen on tracker/pair.html): the YOLO broomhead camera; otherwise the body (pose) camera
+import(new URLSearchParams(location.search).get('mode') === 'broom' ? './broom-phone.js' : './tracker.js');
+</script>
 </body>
 </html>

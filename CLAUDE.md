@@ -58,6 +58,11 @@ objects sit at the screen plane. How to run: README.md.
   phone's status). The race's start card says when the phone is connected. tracker/settings.js: the detector's tuning
   dials (on the phone's Settings and the race's S panel; the newest change wins). node tracker/test_rowing.mjs tests
   the detector. Design: architecture.md.
+  Broom mode (pair.html: Broom, link adds &mode=broom; index.html then loads tracker/broom-phone.js): the team's YOLO11n
+  broomhead detector (tracker/models/broomhead-320.onnx, exported from the brooomstick branch's
+  weights/broomhead_still) runs ON THE PHONE with onnxruntime-web (WebGPU on a real GPU, else wasm), tracked by
+  tracker/broom_track.js (port of broom_track.py; node tracker/test_broom_track.mjs). It streams every frame's box
+  ({type:'broom'}); pair.html draws it live and logs it through server.py for calibration. No strokes from it yet.
 - pendulum/: a ball swinging flat left-right looks like it swings in a circle through the lens (arrows: size/speed, H).
 - race/: early prototype: three test boats at +4 / 0 / -4 cm and a player boat whose speed (Space) sets its depth.
   Publishes 'race' for reveal/.
@@ -74,6 +79,8 @@ objects sit at the screen plane. How to run: README.md.
   offline) and the phone camera's strokes (shared/stream.js).
 - Exception: race-real/ (its 3D boats and rowers, race-real/boats3d.js) may use three.js r186, of which only the files
   it needs are vendored in vendor/three-r186/ (MIT). Nothing else imports it.
+- Exception: the phone pages use vendored ML runtimes: MediaPipe tasks-vision (tracker.js) and onnxruntime-web 1.30.0
+  (vendor/onnxruntime-web-1.30.0/: WebGPU bundle + its wasm, MIT; tracker/broom-phone.js only).
 - Static files plus race-real/server.py (Python standard library only). Any library, model or image is saved in the
   repo (vendor/, tracker/models/, assets/) and credited in CREDITS.md.
 - SMOOTH MOTION IS EVERYTHING: requestAnimationFrame, time-based motion via shared/loop.js, no per-frame allocations in
@@ -109,11 +116,17 @@ Supabase Realtime (shared/stream.js), channel 'rowing-<room>', broadcast event '
 - tracker (role 'phone') → race: {type:'stroke', power:0..1, rateSpm, t (phone clock, s), swing, need (torso
   lengths)}; {type:'miss', reason:'too-fast', swing}; heartbeat {type:'tracker', fps, seen, strokes,
   settings:{values, rev}} at 1 Hz.
+- broom camera (role 'phone', tracker/broom-phone.js) → race and pair.html: {type:'broom', t (phone clock, s), st
+  ('lost'|'detected'|'clipped'|'predicted'), x, y, bw, bh (tracked box, px), c (YOLO confidence), vx (px/s, + right),
+  W, H (frame px)} every processed frame; heartbeat {type:'tracker', mode:'broom', fps, inferMs, backend, seen, strokes:0,
+  settings} at 1 Hz.
 - race → tracker: {type:'tracker-settings', values, rev} when the race's detector dials are newer than the phone's. 'hello' {role} once a second when a side has nothing to send (phone, race, race-monitor =
   tracker/pair.html).
 
 server.py HTTP API (http://localhost:8000, this computer only):
 - GET/POST /api/leaderboard: entries in leaderboard/leaderboard.csv, photos in leaderboard/photos/.
+- POST /api/broom-log {session, lines}: tracker/pair.html forwards the broom camera's messages; appended to
+  calibration/broom-<session>.jsonl (git-ignored).
 
 Online leaderboard (Supabase project in shared/supabase-config.js; table and grants in race-real/leaderboard.sql):
 - POST {url}/rest/v1/leaderboard {name, score}; GET ...?order=score.desc,id.asc&limit=10; HEAD with

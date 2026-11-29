@@ -4,9 +4,11 @@
     python3 race-real/server.py          # then open http://localhost:8000/race-real/
     python3 race-real/server.py 8010     # another port
 
-It serves the repo as plain static files, exactly like `python3 -m http.server`, and adds one endpoint:
+It serves the repo as plain static files, exactly like `python3 -m http.server`, and adds two endpoints:
     GET  /api/leaderboard   -> JSON list of entries: [{"name", "score", "photo"}] in file order
     POST /api/leaderboard   <- JSON {"name": str, "score": 0-100, "photo": "data:image/jpeg;base64,..." or null}
+    POST /api/broom-log     <- JSON {"session": "a-z0-9-", "lines": [{...}, ...]}: the broom camera's samples, forwarded
+                               by tracker/pair.html, appended to calibration/broom-<session>.jsonl (one JSON per line)
 
 The leaderboard stays on this computer, in leaderboard/ at the repo root (git-ignored):
     leaderboard/leaderboard.csv   columns: name,score,photo   (photo = path of the photo file, or empty)
@@ -30,6 +32,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, 'leaderboard')
 PHOTO_DIR = os.path.join(DATA_DIR, 'photos')
 CSV_PATH = os.path.join(DATA_DIR, 'leaderboard.csv')
+CAL_DIR = os.path.join(ROOT, 'calibration')    # broom camera logs (git-ignored)
+SESSION_RE = re.compile(r'^[a-z0-9-]{1,40}$')
 FIELDS = ['name', 'score', 'photo']
 MAX_BODY = 3_000_000          # bytes: a webcam JPEG is ~20-60 KB
 MAX_NAME = 30
@@ -99,6 +103,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path.split('?')[0] == '/api/broom-log':
+            return self.broom_log()
         if self.path.split('?')[0] != '/api/leaderboard':
             return self.send_json(404, {'error': 'not found'})
         try:
@@ -126,6 +132,30 @@ class Handler(SimpleHTTPRequestHandler):
         except (ValueError, TypeError, KeyError, binascii.Error, json.JSONDecodeError) as e:
             return self.send_json(400, {'error': str(e)})
         return self.send_json(200, {'ok': True, 'index': len(rows) - 1, 'rows': rows})
+
+
+    # The broom camera's samples (tracker/broom-phone.js -> Supabase -> tracker/pair.html -> here), for calibration.
+    def broom_log(self):
+        try:
+            n = int(self.headers.get('Content-Length') or 0)
+        except ValueError:
+            n = 0
+        if n <= 0 or n > MAX_BODY:
+            return self.send_json(413, {'error': 'body missing or too large'})
+        try:
+            body = json.loads(self.rfile.read(n))
+            session = str(body.get('session', ''))
+            lines = body.get('lines')
+            if not SESSION_RE.match(session) or not isinstance(lines, list):
+                raise ValueError('need session (a-z0-9-) and a list of lines')
+            text = ''.join(json.dumps(line, separators=(',', ':')) + '\n' for line in lines if isinstance(line, dict))
+            with lock:
+                os.makedirs(CAL_DIR, exist_ok=True)
+                with open(os.path.join(CAL_DIR, f'broom-{session}.jsonl'), 'a', encoding='utf-8') as f:
+                    f.write(text)
+        except (ValueError, TypeError, json.JSONDecodeError) as e:
+            return self.send_json(400, {'error': str(e)})
+        return self.send_json(200, {'ok': True, 'n': len(lines)})
 
 
 def main():

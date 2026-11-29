@@ -18,11 +18,17 @@ code{background:#1e2a33;padding:3px 7px;border-radius:6px;word-break:break-all;c
 #phone.ok{color:#9fe0b4} #phone.no{color:#f2a08d}
 #strokeDot{display:inline-block;width:14px;height:14px;border-radius:50%;background:#f28dbd;opacity:0;transition:opacity .4s;margin-left:8px;vertical-align:middle}
 a{color:#9fd0e0}
+#modes{display:flex;gap:8px;margin:14px 0 4px}
+#modes button{font:600 15px system-ui;padding:9px 16px;border-radius:999px;border:1px solid #2c3a40;background:#1e2a33;color:#e8ece6;cursor:pointer}
+#modes button.on{background:#2a6b55;border-color:#3d8f73}
+#broomView{display:block;width:100%;max-width:688px;background:#111a1f;border-radius:10px;margin-top:8px}
+#logNote{font-size:13px;color:#9fb0a8}
 </style>
 </head>
 <body>
 <main>
 <h1>Connect the phone camera</h1>
+<div id="modes"><button data-mode="body">Body (hands)</button><button data-mode="broom">Broom (YOLO)</button></div>
 <p id="intro">The phone sends its strokes to the race over the internet (Supabase Realtime): the phone and this
 computer need internet, not the same Wi-Fi.</p>
 <div class="row">
@@ -31,7 +37,7 @@ computer need internet, not the same Wi-Fi.</p>
     <ol>
       <li>Scan the code with the phone camera and open the link.</li>
       <li>Tap <b>Start camera</b> and allow the camera.</li>
-      <li>Stand the phone side-on to the rower, 2-3 m away, head to hips in view.</li>
+      <li id="placeStep">Stand the phone side-on to the rower, 2-3 m away, head to hips in view.</li>
       <li>Open <a href="../race-real/">the race</a> in this browser: it joins the same room by itself.</li>
       <li>Too many or too few strokes? Press <b>S</b> in the race (or <b>Settings</b> on the phone) for the
           sensitivity dials.</li>
@@ -41,6 +47,10 @@ computer need internet, not the same Wi-Fi.</p>
 </div>
 <p id="phone" class="no"><span id="phoneText">Phone: not connected</span><span id="strokeDot"></span></p>
 <p id="detail"></p>
+<section id="broomPanel" hidden>
+  <canvas id="broomView" width="688" height="300" aria-label="the broomhead as the phone sees it, and its position over time"></canvas>
+  <p id="logNote"></p>
+</section>
 </main>
 <script type="module">
 import { qrcode } from '../vendor/qrcode-generator-2.0.4/qrcode.mjs';
@@ -60,14 +70,89 @@ function drawQR(text) {
 
 // The phone opens the tracker from GitHub Pages (https, so the camera is allowed), even when this page is local.
 const local = /^(localhost|127\.|10\.|192\.168\.|172\.)/.test(location.hostname);
-const url = `${local ? SITE_URL : new URL('../', location.href).href}tracker/?room=${getRoom()}`;
-$('url').textContent = url;
-drawQR(url);
+// Body: the pose camera (hands -> strokes). Broom: the YOLO broomhead camera (tracker/broom-phone.js). Remembered here.
+const MODE_KEY = 'pulfrich.pairMode';
+let mode = (() => { try { return localStorage.getItem(MODE_KEY) === 'broom' ? 'broom' : 'body'; } catch { return 'body'; } })();
+function setMode(m) {
+  mode = m;
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* ignore */ }
+  for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === m);
+  const url = `${local ? SITE_URL : new URL('../', location.href).href}tracker/?room=${getRoom()}${m === 'broom' ? '&mode=broom' : ''}`;
+  $('url').textContent = url;
+  drawQR(url);
+  $('broomPanel').hidden = m !== 'broom';
+  $('placeStep').textContent = m === 'broom'
+    ? 'Stand the phone side-on, 1.5 m from the line the broomhead moves along, lens at its height; the boxes show up below.'
+    : 'Stand the phone side-on to the rower, 2-3 m away, head to hips in view.';
+}
+for (const b of document.querySelectorAll('#modes button')) b.addEventListener('click', () => setMode(b.dataset.mode));
+setMode(mode);
+
+// ---------- broom: live view of the broomhead, and a log on this laptop for calibration ----------
+// Every {type:'broom'} sample is drawn (the phone's frame with the box; the box centre over the last 8 s) and, when this
+// page is served by race-real/server.py, forwarded to /api/broom-log (calibration/broom-<session>.jsonl).
+const HEAD_M = 0.275;                                   // the broomhead's width: the ruler for m/s
+const HIST_S = 8, hist = [];                            // [t, x, W] of recent samples
+let lastBroom = null, logBuf = [], logOn = local, logged = 0, phoneT0 = null;
+const session = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-').toLowerCase();
+function onBroom(m) {
+  lastBroom = m;
+  if (m.x !== null) hist.push([m.t, m.x, m.W]);
+  while (hist.length && m.t - hist[0][0] > HIST_S) hist.shift();
+  if (logOn) logBuf.push({ rx: +(performance.now() / 1000).toFixed(4), ...m });
+}
+function onPhoneMsg(m) { if (logOn && (m.type === 'tracker' || m.type === 'stroke')) logBuf.push({ rx: +(performance.now() / 1000).toFixed(4), ...m }); }
+setInterval(async () => {
+  if (!logOn || !logBuf.length) return;
+  const lines = logBuf; logBuf = [];
+  try {
+    const r = await fetch('../api/broom-log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session, lines }) });
+    if (!r.ok) throw new Error(r.status);
+    logged += lines.length;
+  } catch (e) {
+    logOn = false;
+    $('logNote').textContent = `Not logging on this laptop (${e.message}): serve the site with python3 race-real/server.py.`;
+  }
+}, 500);
+const bv = $('broomView'), bg = bv.getContext('2d');
+function drawBroom() {
+  requestAnimationFrame(drawBroom);
+  if (mode !== 'broom') return;
+  const W = bv.width, H = bv.height, m = lastBroom;
+  bg.fillStyle = '#111a1f'; bg.fillRect(0, 0, W, H);
+  bg.font = '13px system-ui'; bg.fillStyle = '#9fb0a8';
+  if (logOn) $('logNote').textContent = `Logging on this laptop: calibration/broom-${session}.jsonl (${logged} lines)`;
+  if (!m) { bg.fillText('Waiting for the broom camera (choose Broom, scan the code, Start camera on the phone)…', 14, 24); return; }
+  // left: the phone's frame, scaled, with the tracked box
+  const fw = 300, fh = (fw * m.H) / m.W, fx = 10, fy = (H - fh) / 2, k = fw / m.W;
+  bg.strokeStyle = '#2c3a40'; bg.lineWidth = 1; bg.strokeRect(fx, fy, fw, fh);
+  if (m.x !== null) {
+    bg.strokeStyle = m.st === 'detected' ? '#5ae65a' : m.st === 'clipped' ? '#f2c98d' : '#ffe100'; bg.lineWidth = 2;
+    bg.strokeRect(fx + (m.x - m.bw / 2) * k, fy + (m.y - m.bh / 2) * k, m.bw * k, m.bh * k);
+  }
+  // right: the box centre across the frame over the last 8 s (frame's left edge at the bottom)
+  const px = fx + fw + 20, pw = W - px - 10, ph = H - 40, py = 20;
+  bg.strokeStyle = '#2c3a40'; bg.strokeRect(px, py, pw, ph);
+  bg.strokeStyle = '#f28dbd'; bg.lineWidth = 2; bg.beginPath();
+  for (let i = 0; i < hist.length; i++) {
+    const [t, x, fwid] = hist[i];
+    const X = px + pw - ((m.t - t) / HIST_S) * pw, Y = py + ph - (x / fwid) * ph;
+    if (i && t - hist[i - 1][0] > 0.4) bg.moveTo(X, Y); else if (i) bg.lineTo(X, Y); else bg.moveTo(X, Y);
+  }
+  bg.stroke();
+  const v = m.vx !== null && m.bw ? (m.vx * HEAD_M) / m.bw : null;
+  bg.fillStyle = '#e8ece6';
+  bg.fillText(`${m.st}${m.c ? ` · YOLO ${m.c.toFixed(2)}` : ''}${v !== null ? ` · ${v >= 0 ? '+' : ''}${v.toFixed(2)} m/s` : ''}${m.bw ? ` · ${((HEAD_M / m.bw) * 1000).toFixed(2)} mm/px` : ''}`, px, 14);
+  bg.fillStyle = '#9fb0a8'; bg.fillText('position across the frame, last 8 s', px, H - 6);
+}
+requestAnimationFrame(drawBroom);
 
 let tracker = null, trackerAt = -1;                    // the phone's 1 Hz heartbeat
 const link = joinRoom(getRoom(), {
   role: 'race-monitor',
   onMessage(m) {
+    if (m.type === 'broom') { onBroom(m); return; }
+    onPhoneMsg(m);
     if (m.type === 'tracker') { tracker = m; trackerAt = performance.now(); }
     if (m.type === 'stroke') {
       const d = $('strokeDot');
@@ -81,7 +166,9 @@ setInterval(() => {
   $('phone').className = ok ? 'ok' : 'no';
   $('phoneText').textContent = ok ? 'Phone: connected' : 'Phone: not connected';
   $('detail').textContent = ok
-    ? `${tracker.fps} fps · ${tracker.seen ? 'rower in view' : 'NO ROWER IN VIEW: move the phone'} · ${tracker.strokes} strokes`
+    ? tracker.mode === 'broom'
+      ? `Broom camera · ${tracker.fps} fps · YOLO ${tracker.inferMs} ms (${tracker.backend || '…'}) · ${tracker.seen ? 'broomhead in view' : 'NO BROOMHEAD IN VIEW: move the phone or the broom'}`
+      : `${tracker.fps} fps · ${tracker.seen ? 'rower in view' : 'NO ROWER IN VIEW: move the phone'} · ${tracker.strokes} strokes`
     : link.status.joined ? 'Waiting for the phone…' : `Not connected${link.status.error ? `: ${link.status.error}` : '…'}`;
 }, 500);
 </script>
